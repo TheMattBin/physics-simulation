@@ -18,6 +18,7 @@ import { ReactionKineticsLab } from './reaction-kinetics';
 import { ChemicalEquilibriumLab } from './chemical-equilibrium';
 import { SpecialRelativityLab } from './special-relativity';
 import { BlackHoleGeodesicsLab } from './black-hole-geodesics';
+import { FaradayRlcLab } from './faraday-rlc';
 
 export const SIMULATIONS: SimulationEntry[] = [
   {
@@ -1440,6 +1441,85 @@ export const SIMULATIONS: SimulationEntry[] = [
             'In Photon Sphere & Lensing, click "Skim Photon Sphere (2.60 r_s)" and slowly nudge Impact Parameter b across 2.598 r_s. Then drag the amber crosshair on the Observer Sky onto the black hole.',
           takeaway:
             'Just above b_crit = 2.598 r_s, photons whip a full 360° loop around r = 1.5 r_s before escaping; nudging b to 2.58 r_s tips them over the potential peak into the horizon. Dragging the background star to β = 0 stretches both lensed arcs until they join into a bright Einstein ring.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'faraday-rlc',
+    title: 'Faraday Induction, Lenz Braking & RLC Resonance',
+    subtitle:
+      'Motional EMF, eddy-current magnetic braking, superconducting levitation, AC/DC dynamos, and driven RLC phasors.',
+    domain: 'electromagnetism',
+    level: 'HS / University',
+    status: 'ready',
+    phase: 'Phase 10',
+    tags: ["Faraday's Law", "Lenz's Law", 'AC Generator', 'RLC Resonance'],
+    equationPreview:
+      '\\mathcal{E} = -N\\frac{d\\Phi_B}{dt}, \\qquad Z(\\omega) = \\sqrt{R^2 + \\left(\\omega L - \\frac{1}{\\omega C}\\right)^2}',
+    summary:
+      'Drop or hand-drag a dipole magnet through copper and superconducting coils, switch between AC slip rings and a DC split-ring commutator, and sweep a series RLC circuit through resonance.',
+    component: FaradayRlcLab,
+    theory: {
+      overview:
+        'Faraday’s law of induction reveals that a time-varying magnetic flux Φ_B generates a curling electric field and an electromotive force ℰ = −N dΦ_B/dt. By Lenz’s law, any induced current opposes the flux change that created it—converting mechanical work into electrical energy in power-plant generators, braking falling magnets without physical contact, levitating magnets above lossless superconductors, and producing sharp frequency-selective resonance when inductors pair with capacitors.',
+      equations: [
+        {
+          label: "Faraday's Law & Dipole Flux Linkage",
+          latex:
+            '\\mathcal{E}_{\\text{mot}} = -N\\frac{d\\Phi_1}{dt} = -N\\frac{d\\Phi_1}{dz}v_z, \\qquad \\Phi_1(z) = \\frac{\\mu_0 m a^2}{2(a^2 + z^2)^{3/2}}',
+          explanation:
+            'Exact axial dipole flux through a circular turn of radius a via Stokes’ theorem on A_φ. Notice dΦ₁/dz = 0 right at z = 0: EMF vanishes at peak flux and flips sign as the magnet exits!',
+        },
+        {
+          label: 'Reciprocity, Lenz Force & Energy Balance',
+          latex:
+            'L_c\\frac{dI}{dt} + R I = G(z)\\,v_z, \\qquad F_{\\text{mag},z} = -G(z)\\,I, \\qquad G(z) \\equiv -N\\frac{d\\Phi_1}{dz}',
+          explanation:
+            'Electromagnetic reciprocity guarantees G(z) governs both motional EMF and magnetic force, so d/dt(½Mv_z² + Mgz + ½L_cI²) = −I²R holds identically.',
+        },
+        {
+          label: 'Rotating AC Dynamo & Counter-Torque',
+          latex:
+            '\\mathcal{E}(t) = N B_0 A \\omega \\sin(\\omega t), \\qquad \\tau_{\\text{mag}}(t) = \\frac{(N B_0 A)^2\\omega}{R_{\\text{load}}}\\sin^2(\\omega t)',
+          explanation:
+            'Peak voltage occurs when the loop plane is parallel to B (Φ_B = 0, fastest flux change), and mechanical input power τ_mag·ω equals electrical load power I²R_load at every instant.',
+        },
+        {
+          label: 'Driven Series RLC Impedance & Quality Factor',
+          latex:
+            'Z(\\omega) = \\sqrt{R^2 + (X_L - X_C)^2}, \\quad f_0 = \\frac{1}{2\\pi\\sqrt{LC}}, \\quad Q = \\frac{1}{R}\\sqrt{\\frac{L}{C}}',
+          explanation:
+            'At f = f₀, inductive reactance X_L = ωL and capacitive reactance X_C = 1/(ωC) cancel out (Z = R, φ = 0°), magnifying peak capacitor and inductor voltages to Q·V₀!',
+        },
+      ],
+      assumptions: [
+        'In Lenz Magnet Drop, the neodymium cylinder is modeled as an on-axis point magnetic dipole m·ẑ coupled to a compact N-turn circular coil of radius a = 3.0 cm and self-inductance L_c = 1.75 μ₀ N² a.',
+        'Adaptive-substep 4th-order Runge–Kutta resolves τ_L = L_c / R across all slider settings, conserving total mechanical + inductive + Joule energy to ≲ 3 × 10⁻⁹ J in flight (< 10⁻⁷ J including the floor impact). While you drag the magnet, the current is integrated along its actual path, so a superconducting coil traps flux exactly (L·I + NΦ is invariant).',
+        'In AC / DC Generator, armature self-inductance is neglected relative to R_load so terminal current tracks V_out / R_load without inductive phase lag.',
+        'In RLC Resonance, ideal linear R, L, and C elements are integrated directly in time (showing genuine transient ring-up alongside exact steady-state phasors).',
+      ],
+      experiments: [
+        {
+          title: 'Asymmetric Bipolar Pulse & Superconducting Levitation',
+          prompt:
+            'Watch the default Copper Coil drop (R = 0.35 Ω), toggle Open Switch to compare free fall, then click "Supercond (R=0)". You can also grab and hold the magnet inside the coil!',
+          takeaway:
+            'In copper, 56% of the magnet’s initial energy (79.2 mJ) turns into Joule heat and EMF flips sign through zero right at z = 0. Holding the magnet stationary inside the coil gives ℰ = 0 despite maximum flux! At R = 0 Ω, coil flux is trapped losslessly (L_c I + NΦ₁ = const), creating an elastic magnetic cushion that levitates the magnet indefinitely.',
+        },
+        {
+          title: 'Why Peak Generator Voltage Happens at Zero Flux',
+          prompt:
+            'Switch to AC / DC Generator, pause near θ = 0° and θ = 90°, then toggle between AC Slip Rings and DC Split-Ring while doubling RPM.',
+          takeaway:
+            'At θ = 0° (normal parallel to B), flux linkage NΦ is maximal but momentarily flat, so V_out = 0 V. At θ = 90°, the coil slices perpendicularly across B lines at maximum rate, peaking V_out. A split-ring commutator reverses brush polarity every 180° to produce |sin ωt| pulsating DC, and doubling RPM quadruples average power!',
+        },
+        {
+          title: 'Resonant Voltage Magnification (V_C = Q·V₀ > V_s)',
+          prompt:
+            'In RLC Resonance (V₀ = 10 V, f₀ = 251.6 Hz), sweep Driving Frequency f from 120 Hz to 600 Hz, then click "High-Q Ring-Up (Q ≈ 7.9)".',
+          takeaway:
+            'Below f₀, V_C dominates and current leads source voltage (φ < 0°); above f₀, V_L dominates and current lags (φ > 0°). Right at f₀ = 251.6 Hz, V_L and V_C are 180° out of phase and cancel in KVL—at R = 20 Ω (Q = 3.16) capacitor voltage reaches 31.6 V, and at R = 8 Ω (Q = 7.9) it rings up to ~79 V from a 10 V source!',
         },
       ],
     },
