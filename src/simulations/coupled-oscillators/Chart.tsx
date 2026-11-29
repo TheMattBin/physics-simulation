@@ -74,6 +74,16 @@ export function Chart({
   version,
 }: ChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const drawRef = useRef<() => void>(() => {});
+
+  // One ResizeObserver for the chart's lifetime; it always calls the latest draw function
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ro = new ResizeObserver(() => drawRef.current());
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -228,10 +238,8 @@ export function Chart({
       ctx.strokeRect(padL + 0.5, padT + 0.5, pw - 1, ph - 1);
       ctx.restore();
     };
+    drawRef.current = draw;
     draw();
-    const ro = new ResizeObserver(draw);
-    ro.observe(canvas);
-    return () => ro.disconnect();
     // Redraw only when the caller's data version changes
   }, [version]);
 

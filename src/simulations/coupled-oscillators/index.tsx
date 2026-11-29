@@ -116,6 +116,14 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
   const modes = useMemo(() => chainModes(pend.N), [pend.N]);
   const freqs = useMemo(() => chainFrequencies(cp), [cp]);
   const tp = useMemo(() => tmdParams(tmd), [tmd]);
+  const resonanceSeries = useMemo((): ChartSeries[] => {
+    const ratios = Array.from({ length: 301 }, (_, i) => (i / 300) * 3);
+    const curve = (z: number) => ratios.map((rr) => ({ x: rr, y: steadyResponse(1, z, rr).gain }));
+    return [
+      ...[0.02, 0.1, 0.3, Math.SQRT1_2].map((z): ChartSeries => ({ label: `ζ ${z.toFixed(2)}`, color: 'rgba(148, 163, 184, 0.35)', points: curve(z), width: 1, quiet: true })),
+      { label: `ζ = ${res.zeta.toFixed(3)}`, color: '#38bdf8', points: curve(res.zeta) },
+    ];
+  }, [res.zeta]);
 
   const [rt] = useState(() => ({
     chain: { x: [0.06, 0], v: [0, 0] } as ChainState,
@@ -145,6 +153,13 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
   live.current = { scenario, cp, modes, freqs, res, sweeping, tp, tmd, load, locked, timeLapse };
 
   // ---------------- Resets ----------------
+  /** Pendulum 1 pulled aside by ~4.3° (6 cm for L = 0.8 m), all others at rest. */
+  const pullFirst = (N: number, L: number) => {
+    const x = new Array(N).fill(0);
+    x[0] = (0.06 * L) / 0.8;
+    return x;
+  };
+
   const resetChain = useCallback(
     (x: number[]) => {
       rt.chain = { x: [...x], v: new Array(x.length).fill(0) };
@@ -156,7 +171,8 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
   );
 
   const resetRes = useCallback(() => {
-    rt.res = { x: 0, v: 0, phase: 0, f: live.current.res.fDrive };
+    const L = live.current;
+    rt.res = { x: 0, v: 0, phase: 0, f: L.sweeping ? 0.3 * L.res.f0 : L.res.fDrive };
     buffers.drive.clear();
     buffers.resp.clear();
     setTick((n) => n + 1);
@@ -177,12 +193,6 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     setTick((n) => n + 1);
   }, [rt, buffers]);
 
-  // A new chain size or length restarts with pendulum 1 pulled aside
-  useEffect(() => {
-    const x = new Array(pend.N).fill(0);
-    x[0] = 0.06 * pend.L / 0.8;
-    resetChain(x);
-  }, [pend.N, pend.L, resetChain]);
   useEffect(() => {
     rt.chainE0 = chainEnergy(cp, rt.chain);
   }, [cp, rt]);
@@ -195,6 +205,8 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     (dt: number) => {
       const L = live.current;
       if (L.scenario === 'pendulums') {
+        // A new chain size is applied before React re-renders: skip until both agree
+        if (rt.chain.x.length !== L.cp.N) return;
         if (rt.drag < 0) rt.chain = stepChain(L.cp, rt.chain, dt, L.modes, L.freqs);
         const e = pendulumEnergies(L.cp, rt.chain);
         const tot = e.reduce((a, b) => a + b, 0) || 1;
@@ -262,6 +274,10 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     ctx.save();
     ctx.scale(dpr, dpr);
     if (scenario === 'pendulums') {
+      if (rt.chain.x.length !== cp.N) {
+        ctx.restore();
+        return;
+      }
       drawPendulums(ctx, width, height, {
         p: cp,
         s: rt.chain,
@@ -277,7 +293,9 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
       const a = res.aCm / 100;
       const w = TWO_PI * r.f;
       const ss = steadyResponse(w0, res.zeta, w);
-      const xPeak = a / (2 * res.zeta * Math.sqrt(Math.max(1e-6, 1 - res.zeta * res.zeta)));
+      // Largest steady amplitude over all drive frequencies: a/(2ζ√(1 − ζ²)) below ζ = 1/√2, else a
+      const maxGain = res.zeta < Math.SQRT1_2 ? 1 / (2 * res.zeta * Math.sqrt(1 - res.zeta * res.zeta)) : 1;
+      const xPeak = a * maxGain;
       const scale = (0.24 * height) / Math.max(a * 1.5, Math.min(xPeak, 50 * a) * 1.05, Math.abs(r.x) * 1.05);
       drawResonance(ctx, width, height, {
         x: r.x,
@@ -358,7 +376,9 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     if (rt.drag >= 0) {
       const lay = pendulumLayout(rect.width, rect.height, pend.N, pend.L);
       const pivot = lay.x0 + rt.drag * lay.gap;
-      const x = clamp((px - pivot) / lay.mPx, -0.25 * pend.L, 0.25 * pend.L);
+      // Small angles (≤ ~8.6°) and never more than 40 % of the way to a neighbour
+      const maxX = Math.min(0.15 * pend.L, (0.4 * lay.gap) / lay.mPx);
+      const x = clamp((px - pivot) / lay.mPx, -maxX, maxX);
       const xs = [...rt.chain.x];
       xs[rt.drag] = x;
       rt.chain = { x: xs, v: new Array(pend.N).fill(0) };
@@ -447,7 +467,15 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           <span className="text-xs font-medium text-slate-300">Number of Pendulums</span>
           <div className="flex flex-wrap gap-1.5">
             {[2, 3, 4, 6, 8].map((n) => (
-              <button key={n} type="button" onClick={() => setPend((s) => ({ ...s, N: n }))} className={pillBtn(pend.N === n)}>
+              <button
+                key={n}
+                type="button"
+                onClick={() => {
+                  resetChain(pullFirst(n, pend.L));
+                  setPend((s) => ({ ...s, N: n }));
+                }}
+                className={pillBtn(pend.N === n)}
+              >
                 {n}
               </button>
             ))}
@@ -459,9 +487,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
             <button
               type="button"
               onClick={() => {
-                const x = new Array(pend.N).fill(0);
-                x[0] = 0.06 * pend.L / 0.8;
-                resetChain(x);
+                resetChain(pullFirst(pend.N, pend.L));
                 setRunning(true);
               }}
               className={pillBtn(false)}
@@ -493,7 +519,10 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           step={0.05}
           unit=" m"
           precision={2}
-          onChange={(v) => setPend((s) => ({ ...s, L: v }))}
+          onChange={(v) => {
+            resetChain(pullFirst(pend.N, v));
+            setPend((s) => ({ ...s, L: v }));
+          }}
         />
         <ParameterSlider
           label="Coupling Spring k_c/m"
@@ -547,8 +576,6 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
         />
       </div>
     );
-    const ratios = Array.from({ length: 301 }, (_, i) => (i / 300) * 3);
-    const curve = (z: number) => ratios.map((rr) => ({ x: rr, y: steadyResponse(1, z, rr).gain }));
     const yTop = Math.min(60, Math.max(3, 1.15 / (2 * res.zeta)));
     plot = (
       <div className="space-y-4">
@@ -566,22 +593,19 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           yLabel="amplitude gain"
           xRange={[0, 3]}
           yRange={[0, yTop]}
-          series={[
-            ...[0.02, 0.1, 0.3, Math.SQRT1_2].map((z): ChartSeries => ({ label: `ζ ${z.toFixed(2)}`, color: 'rgba(148, 163, 184, 0.35)', points: curve(z), width: 1, quiet: true })),
-            { label: `ζ = ${res.zeta.toFixed(3)}`, color: '#38bdf8', points: curve(res.zeta) },
-          ]}
+          series={resonanceSeries}
           markers={[
             { x: r.f / res.f0, y: ss.gain, color: '#f59e0b', label: 'steady' },
             { x: r.f / res.f0, y: ampNow / a, color: '#ffffff' },
           ]}
-          version={`${tick}|${JSON.stringify(res)}`}
+          version={`${JSON.stringify(res)}|${(r.f / res.f0).toFixed(3)}|${(ampNow / a).toFixed(2)}`}
           height={180}
         />
       </div>
     );
     controls = (
       <>
-        <ParameterSlider label="Natural Frequency f₀" value={res.f0} min={0.3} max={2.5} step={0.05} unit=" Hz" precision={2} onChange={(v) => setRes((s) => ({ ...s, f0: v }))} />
+        <ParameterSlider label="Natural Frequency f₀" value={res.f0} min={0.3} max={2.5} step={0.05} unit=" Hz" precision={2} onChange={(v) => setRes((s) => ({ ...s, f0: v, fDrive: clamp(s.fDrive, 0.05, 3 * v) }))} />
         <ParameterSlider
           label="Damping Ratio ζ (log)"
           value={Math.log10(res.zeta)}
@@ -619,9 +643,8 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
             type="button"
             onClick={() => {
               if (!sweeping) {
-                rt.res.f = 0.3 * res.f0;
+                live.current.sweeping = true;
                 resetRes();
-                rt.res.f = 0.3 * res.f0;
               }
               setSweeping((s) => !s);
             }}
@@ -642,15 +665,19 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     const barePeak = 1 / (2 * tmd.zetaS);
     const tmdPeak = peakResponse((w) => tmdResponse(tp, w).x1, 0.5 * ws, 1.6 * ws).value;
     const optPeak = peakResponse((w) => tmdResponse({ ...tp, fRatio: dh.fRatio, zetaD: dh.zetaD }, w).x1, 0.5 * ws, 1.6 * ws).value;
-    const atDrive = tmdResponse(tp, TWO_PI * t.f);
+    // Shown drive frequency follows the slider even while paused
+    const driveF = load === 'harmonic' ? tmd.driveRatio * tmd.fs : t.f;
+    const atDrive = tmdResponse(tp, TWO_PI * driveF);
+    // Locked damper: one body of mass 1 + μ on the same spring and dashpot → ζ_eff = ζ_s/√(1 + μ)
+    const lockedPeak = Math.sqrt(1 + tmd.mu) / (2 * tmd.zetaS);
     metrics = (
       <div className="grid grid-cols-2 gap-2.5">
         <MetricCard
           label="Peak Amplification"
-          value={`${barePeak.toFixed(0)} → ${(locked ? barePeak : tmdPeak).toFixed(1)}`}
+          value={`${barePeak.toFixed(0)} → ${(locked ? lockedPeak : tmdPeak).toFixed(1)}`}
           unit="×"
           color="#34d399"
-          sublabel={locked ? 'damper locked: no benefit' : `${(100 * (1 - tmdPeak / barePeak)).toFixed(0)} % lower peak · optimum ${optPeak.toFixed(1)}×`}
+          sublabel={locked ? 'damper locked: just extra mass' : `${(100 * (1 - tmdPeak / barePeak)).toFixed(0)} % lower peak · optimum ${optPeak.toFixed(1)}×`}
         />
         <MetricCard
           label={tmd.preset === 'bridge' || tmd.preset === 'floor' ? 'Deck Bounce (now)' : 'Roof Sway (now)'}
@@ -664,7 +691,13 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           value={(t.strokeEnv * 1000).toFixed(1)}
           unit="mm"
           color="#f59e0b"
-          sublabel={load === 'harmonic' ? `steady state ${(atDrive.stroke * tmd.xstMm).toFixed(1)} mm at ${(t.f).toFixed(3)} Hz` : `drive now ${(t.f).toFixed(3)} Hz`}
+          sublabel={
+            load === 'harmonic'
+              ? `steady state ${(atDrive.stroke * tmd.xstMm).toFixed(1)} mm at ${driveF.toFixed(3)} Hz`
+              : load === 'sweep'
+                ? `drive now ${driveF.toFixed(3)} Hz`
+                : `free vibration after the gust (f_s = ${tmd.fs.toFixed(2)} Hz)`
+          }
         />
         <MetricCard
           label="Den Hartog Optimum"
@@ -694,8 +727,8 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
               points: ratios.map((r) => ({ x: r, y: tmdResponse({ ...tp, fRatio: dh.fRatio, zetaD: dh.zetaD }, r * ws).x1 })),
             },
           ]}
-          vLines={load === 'gust' ? [] : [{ value: t.f / tmd.fs, color: '#e2e8f0', label: 'drive' }]}
-          version={`${JSON.stringify(tmd)}|${load}|${Math.round(t.f * 1000)}`}
+          vLines={load === 'gust' ? [] : [{ value: driveF / tmd.fs, color: '#e2e8f0', label: 'drive' }]}
+          version={`${JSON.stringify(tmd)}|${load}|${Math.round(driveF * 1000)}`}
           height={180}
         />
         <LivePlot
@@ -761,10 +794,12 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           <button
             type="button"
             onClick={() => {
-              // Same impulse to both towers: initial speed giving ~20 static deflections of sway
+              // Same impulse J = M·kick to both structures (~20 static deflections of sway). A locked
+              // damper moves with the structure, so the heavier body (1 + μ) picks up less speed.
               const kick = ws * 20 * (tmd.xstMm / 1000);
               rt.tmd.bare.v += kick;
-              rt.tmd.sys = { ...rt.tmd.sys, v1: rt.tmd.sys.v1 + kick, v2: locked ? rt.tmd.sys.v2 + kick : rt.tmd.sys.v2 };
+              const k1 = locked ? kick / (1 + tmd.mu) : kick;
+              rt.tmd.sys = { ...rt.tmd.sys, v1: rt.tmd.sys.v1 + k1, v2: locked ? rt.tmd.sys.v2 + k1 : rt.tmd.sys.v2 };
             }}
             className="rounded-lg border border-rose-500/45 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
           >
@@ -827,11 +862,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
         setTick((n) => n + 1);
       }}
       onReset={() => {
-        if (scenario === 'pendulums') {
-          const x = new Array(pend.N).fill(0);
-          x[0] = 0.06 * pend.L / 0.8;
-          resetChain(x);
-        } else if (scenario === 'resonance') {
+        if (scenario === 'pendulums') resetChain(pullFirst(pend.N, pend.L)); else if (scenario === 'resonance') {
           setSweeping(false);
           resetRes();
         } else resetTmd();
