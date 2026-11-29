@@ -8,6 +8,8 @@ A sleek, dark-mode interactive physics laboratory built for high school and univ
   4th-order Runge–Kutta (RK4) Lagrangian solver with live Kinetic / Potential / Total Energy conservation plots, velocity vectors, and a Δθ₁ = 0.001 rad Chaos Shadow Twin.
 - **Statistical Mechanics — Entropy & The Arrow of Time**
   Many-body hard-sphere elastic gas chamber with O(N) spatial hashing, coarse-grained Boltzmann/Shannon entropy S(t), live 2D Maxwell–Boltzmann speed distribution histogram, and Loschmidt velocity reversal (`v → −v`).
+- **Statistical Mechanics — 2D Ising Ferromagnet: Curie Phase Transition & Criticality**
+  Checkerboard Metropolis and O(N)-work Wolff single-cluster Monte Carlo on a 128×128 periodic spin lattice benchmarked against Onsager and Yang's exact 2D critical temperature (`T_c ≈ 2.269`), spontaneous magnetization `(1 − sinh⁻⁴(2/T))^(1/8)`, and elliptic-integral internal energy `u(T)`. Includes ferromagnetic vs. antiferromagnetic Néel order, droplet painting, dynamic magnetic hysteresis loops `m(h)`, thermal quench coarsening, and radial spin–spin correlation `G(r)` against the critical `r^(−1/4)` power law.
 - **Thermodynamics — Heat Engines (Carnot & Otto)**
   Animated piston-cylinder with thermal reservoirs synchronized to a real-time P–V diagram, shaded net work area `W = ∮ P dV`, and live efficiency comparison against the Carnot ceiling.
 - **Fluid Dynamics — 2D Wind Tunnel & Vortex Shedding**

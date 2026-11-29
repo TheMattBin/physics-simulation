@@ -59,7 +59,8 @@ src/
     ├── special-relativity/ # Tier 1: Lorentz boosts, Minkowski diagrams, Rindler Twin Paradox, Barn–Pole & cosmic muons
     ├── black-hole-geodesics/ # Tier 2: Schwarzschild timelike & null geodesics — precession, ISCO, horizon plunge & Einstein rings
     ├── faraday-rlc/        # Tier 1: Faraday dipole induction, Lenz braking, superconducting levitation, AC/DC generator & RLC resonance
-    └── electrostatics-poisson/ # Tier 2: 2D variable-ε Poisson SOR solver — equipotentials, dielectric capacitor, method of images & Faraday cage
+    ├── electrostatics-poisson/ # Tier 2: 2D variable-ε Poisson SOR solver — equipotentials, dielectric capacitor, method of images & Faraday cage
+    └── ising-model/        # Tier 2: 2D Ising ferromagnet (Metropolis & Wolff MC) vs exact Onsager T_c, hysteresis & correlations
 ```
 
 ## How to Add a New Simulation
