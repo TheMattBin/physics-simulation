@@ -19,6 +19,7 @@ import { ChemicalEquilibriumLab } from './chemical-equilibrium';
 import { SpecialRelativityLab } from './special-relativity';
 import { BlackHoleGeodesicsLab } from './black-hole-geodesics';
 import { FaradayRlcLab } from './faraday-rlc';
+import { ElectrostaticsPoissonLab } from './electrostatics-poisson';
 
 export const SIMULATIONS: SimulationEntry[] = [
   {
@@ -1520,6 +1521,85 @@ export const SIMULATIONS: SimulationEntry[] = [
             'In RLC Resonance (V₀ = 10 V, f₀ = 251.6 Hz), sweep Driving Frequency f from 120 Hz to 600 Hz, then click "High-Q Ring-Up (Q ≈ 7.9)".',
           takeaway:
             'Below f₀, V_C dominates and current leads source voltage (φ < 0°); above f₀, V_L dominates and current lags (φ > 0°). Right at f₀ = 251.6 Hz, V_L and V_C are 180° out of phase and cancel in KVL—at R = 20 Ω (Q = 3.16) capacitor voltage reaches 31.6 V, and at R = 8 Ω (Q = 7.9) it rings up to ~79 V from a 10 V source!',
+        },
+      ],
+    },
+  },
+  {
+    id: 'electrostatics-poisson',
+    title: 'Electrostatics, Conductors & 2D Poisson Solver',
+    subtitle:
+      'Live finite-volume ∇·(ε∇V) = −ρ/ε₀ field solver: equipotentials, dielectrics, method of images, and Faraday cages.',
+    domain: 'electromagnetism',
+    level: 'HS / University',
+    status: 'ready',
+    phase: 'Phase 10',
+    tags: ["Gauss's Law", 'Poisson PDE', 'Method of Images', 'Faraday Cage'],
+    equationPreview:
+      '\\nabla\\cdot(\\varepsilon_r\\nabla V) = -\\frac{\\rho}{\\varepsilon_0}, \\qquad \\mathbf{E} = -\\nabla V',
+    summary:
+      'Drag charges on a live 2D Poisson grid, polarize a parallel-plate capacitor with a dielectric slab, verify Method-of-Images surface charge on a grounded wall, and test Faraday-cage shielding.',
+    component: ElectrostaticsPoissonLab,
+    theory: {
+      overview:
+        'Static electric fields obey Gauss’s law ∇·(εE) = ρ_free and are curl-free (∇ × E = 0), allowing the entire vector field to be determined from a single scalar potential V via the elliptic Poisson equation ∇·(ε_r∇V) = −ρ_free/ε₀. Conductors enforce constant potential (E = 0 inside, E ⊥ surface outside), redistributing induced surface charge σ = −ε₀ ∂V/∂n to mirror external charges, shield interior cavities, and concentrate intense fields at sharp tips.',
+      equations: [
+        {
+          label: "Gauss's Law & Variable-ε Poisson PDE",
+          latex:
+            '\\nabla\\cdot(\\varepsilon_0\\varepsilon_r\\nabla V) = -\\rho_{\\text{free}}, \\qquad \\mathbf{E} = -\\nabla V',
+          explanation:
+            'Electric field lines always point downhill in potential V and cross every equipotential contour at 90°. Across a dielectric interface, normal D_n = ε₀ε_r E_n is continuous.',
+        },
+        {
+          label: '2D Method of Images (Grounded Wall)',
+          latex:
+            'V(x,y) = \\frac{\\lambda}{4\\pi\\varepsilon_0}\\ln\\!\\left(\\frac{(x + d)^2 + y^2}{(x - d)^2 + y^2}\\right), \\quad \\sigma(y) = -\\frac{\\lambda d}{\\pi(d^2 + y^2)}',
+          explanation:
+            'A line charge +λ at distance d from a grounded plane (V = 0) produces the exact same half-space field as a virtual image charge −λ at −d, inducing Lorentzian surface charge σ(y).',
+        },
+        {
+          label: 'Electrostatic Energy & Dielectric Capacitance',
+          latex:
+            "U'_E = \\frac{1}{2}\\iint \\varepsilon_0\\varepsilon_r |\\nabla V|^2\\,dx\\,dy = \\frac{1}{2}C' V_0^2, \\qquad C'_{\\text{ideal}} = \\frac{\\varepsilon_0\\varepsilon_r L_p}{d}",
+          explanation:
+            'At fixed plate voltage V₀, inserting a dielectric (ε_r > 1) keeps the core electric field E = V₀/d unchanged while bound polarization draws extra free charge onto the plates, multiplying C′ and U′_E.',
+        },
+        {
+          label: 'Conductor Shielding & Curvature Enhancement',
+          latex:
+            'V|_{\\partial\\Omega} = V_0 \\implies \\mathbf{E}_{\\text{cavity}} = \\mathbf{0}, \\qquad E_{\\text{surface}} = \\frac{\\sigma}{\\varepsilon_0}',
+          explanation:
+            'Uniqueness of Laplace’s equation forces V = const everywhere inside an empty closed conducting shell (Faraday cage), while exterior convex spikes crowd equipotentials and amplify E_tip.',
+        },
+      ],
+      assumptions: [
+        'Solves 2D planar electrostatics on a uniform 121 × 81 square grid (h = 2.5 cm, 3.0 m × 2.0 m domain), where point sources represent infinite line charges λ (nC/m) with logarithmic 2D Green’s functions.',
+        'Uses Red–Black Successive Over-Relaxation (ω = 1.88) with harmonic-mean interface permittivities ε_f = 2ε_Aε_B/(ε_A + ε_B) for flux-conserving dielectric jumps.',
+        'Free-charge and Method-of-Images scenarios apply exact open-space asymptotic Dirichlet potentials on the outer perimeter so finite-domain walls do not distort σ_PDE(y). On the 2.5 cm grid the peak σ error vs. analytical theory is 0.9% at the closest wall distance (d = 0.2 m), 0.5% at d = 0.25 m and below 0.15% for d ≥ 0.5 m.',
+        'Capacitor and Shielding scenarios reside inside a grounded V = 0 lab enclosure, which realistically includes edge fringing and plate-to-enclosure stray capacitance.',
+      ],
+      experiments: [
+        {
+          title: 'Do Masses Follow Curved Electric Field Lines?',
+          prompt:
+            'In Dipole & Quadrupole, select Electric Dipole (+/−) and click "Launch Inertial Test Charge (+q_t)". Compare the yellow trajectory against the white E-field streamlines.',
+          takeaway:
+            'Electric field lines give the direction of acceleration (m r̈ = qE), NOT velocity! Starting from rest on a curved field line, inertia carries the test charge outward across field lines while conserving ½v² + (q/m)V to within ~0.03 J/kg (~0.2% on the 2.5 cm Poisson grid).',
+        },
+        {
+          title: 'Verifying the Method of Images Against the PDE',
+          prompt:
+            'Open Method of Images and drag Distance From Wall d from 1.20 m down to 0.25 m while watching the σ(y) plot below the canvas.',
+          takeaway:
+            'Every electric field line bends to strike the grounded conductor at 90°, and the numerical normal derivative −ε₀ ∂V/∂x (solid cyan) sits right on top of the exact image-charge Lorentzian −λd/[π(d² + Δy²)] (dashed coral), sharpening dramatically as d shrinks!',
+        },
+        {
+          title: 'Faraday Cage Shielding vs. Aperture Leakage & Sharp Tips',
+          prompt:
+            'In Faraday Cage & Rod, drag the external charge around the Closed Faraday Cage, switch to Slotted Cage, and finally select Sharp Lightning Rod vs. Smooth Dome.',
+          takeaway:
+            'Inside the closed grounded ring, induced outer charge cancels the external field completely (0.00% penetration!). Cutting a slot lets fringing lines bulge ~25% into the cavity, while the sharp lightning-rod apex crowds equipotentials to more than double the surface field of the smooth dome.',
         },
       ],
     },
