@@ -1415,7 +1415,7 @@ export const SIMULATIONS: SimulationEntry[] = [
       ],
       assumptions: [
         'Spacetime is modeled by the static, uncharged, non-rotating (a = 0) vacuum Schwarzschild metric; test particles and photons have negligible self-gravity.',
-        'Timelike geodesics are integrated with adaptive 4th-order Runge–Kutta directly in proper time τ for (r, φ, dr/dτ), which is nonsingular across r = r_s and conserves Ẽ² − ((dr/dτ)² + V_eff) to ~10⁻¹².',
+        'Timelike geodesics are integrated with adaptive 4th-order Runge–Kutta directly in proper time τ for (r, φ, dr/dτ), which is nonsingular across r = r_s. The invariant Ẽ² − ((dr/dτ)² + V_eff) holds to ~10⁻¹⁵ on bound orbits (≤ 10⁻¹² at 4× speed). On near-horizon plunges, where V_eff steepens sharply, it drifts to ~10⁻⁹ before r_s at 1×, and more at higher speed because the step grows with playback speed.',
         'The Newtonian comparison twin starts at identical (r₀, dr/dτ, ℓ) under a pure −GM/r² force (missing only the relativistic −3r_sℓ²/(2r⁴) radial acceleration term).',
         'The Observer Sky panel evaluates the exact point-mass gravitational lens equation in units of the Einstein angular radius θ_E.',
       ],
