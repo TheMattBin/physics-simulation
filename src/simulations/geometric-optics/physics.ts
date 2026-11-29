@@ -1485,7 +1485,11 @@ export function traceGradedFiber(p: FiberParams, theta: number, samplesPerRadian
   path.events = 2;
   path.dirX = ox;
   path.dirY = sinOut;
-  return { path, launchDeg: (theta * 180) / Math.PI, delivered: I, bounces: 0, thetaCore, guided: true };
+  // Guided only if the turning point lies inside the core (|A| < a, i.e. sin²θ_core ≤ 2Δ). A ray
+  // with |A| ≥ a that happens to reach the end of the short drawn section still leaves the core
+  // further along, so it delivers nothing down a real fibre.
+  const guided = A === 0 || Math.abs(A) < 1;
+  return { path, launchDeg: (theta * 180) / Math.PI, delivered: guided ? I : 0, bounces: 0, thetaCore, guided };
 }
 
 export function traceFiber(p: FiberParams, theta: number): FiberRay {

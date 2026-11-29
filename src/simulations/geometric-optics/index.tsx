@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
 import { ParameterSlider } from '../../components/ParameterSlider';
@@ -160,11 +160,14 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
 
   // ---------------- Derived physics (recomputed only when inputs change) ----------------
   const lensAn = useMemo(() => analyzeLens(lens, white), [lens, white]);
-  // The dᵢ(dₒ) curve does not depend on the current object distance, so dragging stays cheap
-  const curveKey = `${lens.element}|${lens.model}|${lens.f}|${lens.f2}|${lens.separation}|${lens.aperture}|${lens.objectHeight}`;
+  // The dᵢ(dₒ) curve ignores the object distance; it does depend on the object height (off-axis
+  // aberrations), so it trails behind drags via a deferred value instead of blocking them
+  const curveLens = useDeferredValue(lens);
+  const curveKey = `${curveLens.element}|${curveLens.model}|${curveLens.f}|${curveLens.f2}|${curveLens.separation}|${curveLens.aperture}|${curveLens.objectHeight}`;
   const lensCurve = useMemo(
-    () => imageCurve({ ...lens, source: 'object' }),
-    [lens.element, lens.model, lens.f, lens.f2, lens.separation, lens.aperture, lens.objectHeight],
+    () => imageCurve({ ...curveLens, source: 'object' }),
+    // curveKey lists every field the curve depends on
+    [curveKey],
   );
 
   const n1 = refractiveIndex(m1, lambda);
@@ -205,7 +208,8 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
       return { ...ln, pts };
     });
   }, [prismG, glass]);
-  const prismRef = prismRays.reduce((best, r) => (Math.abs(r.path.lambda - LINE_D) < Math.abs(best.path.lambda - LINE_D) ? r : best), prismRays[0]);
+  // The card and the plot marker always report the d-line, whatever colour is being drawn
+  const prismD = useMemo(() => tracePrism(prismG, glass, prismTheta * DEG, LINE_D), [prismG, glass, prismTheta]);
   const prismSource = useMemo((): [number, number] => {
     const [dx, dy] = prismIncoming(prismG, prismTheta * DEG);
     return [prismG.aim[0] - PRISM_SOURCE_BACK * dx, prismG.aim[1] - PRISM_SOURCE_BACK * dy];
@@ -243,12 +247,15 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
   const modal = useMemo(() => modalDispersion(fiber.nCore, fiber.NA), [fiber.nCore, fiber.NA]);
   // Transmission vs bend radius (independent of the current radius, so the slider stays smooth)
   const bendCurve = useMemo(() => {
-    if (!fiber.bend || fiber.profile !== 'step') return null;
+    if (scenario !== 'fiber' || !fiber.bend || fiber.profile !== 'step') return null;
     const pts: { x: number; y: number }[] = [];
     for (let R = 3; R <= 40; R += 1) pts.push({ x: R, y: bendTransmission(fiber.nCore, fiber.NA, R) });
     return pts;
-  }, [fiber.bend, fiber.profile, fiber.nCore, fiber.NA]);
-  const bendNow = fiber.bend ? bendTransmission(fiber.nCore, fiber.NA, fiber.bendRadius) : 0;
+  }, [scenario, fiber.bend, fiber.profile, fiber.nCore, fiber.NA]);
+  const bendNow = useMemo(
+    () => (scenario === 'fiber' && fiber.bend && fiber.profile === 'step' ? bendTransmission(fiber.nCore, fiber.NA, fiber.bendRadius) : 0),
+    [scenario, fiber.bend, fiber.profile, fiber.nCore, fiber.NA, fiber.bendRadius],
+  );
 
   // ---------------- Animation loop (mounted once; draws through a ref refreshed every render) ----------------
   const drawDataRef = useRef<() => void>(() => {});
@@ -605,7 +612,7 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
           yRange={[Math.max(0, dMin - 8), dMin + 34]}
           series={prismCurves.map((c) => ({ label: c.label, color: c.color, points: c.pts }))}
           vLines={prismMin ? [{ value: prismMin.theta1 / DEG, color: '#34d399', label: 'δmin' }] : []}
-          markers={prismRef.deviation !== null ? [{ x: prismTheta, y: prismRef.deviation / DEG, color: '#ffffff' }] : []}
+          markers={prismD.deviation !== null ? [{ x: prismTheta, y: prismD.deviation / DEG, color: '#ffffff' }] : []}
           version={`${glass}|${apex}|${prismTheta}|${prismWhite}|${lambda}`}
         />
       );
@@ -776,8 +783,8 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
         <div className="grid grid-cols-2 gap-2.5">
           <MetricCard
             label="Deviation δ (d-line)"
-            value={prismRef.deviation !== null && Math.abs(prismRef.path.lambda - LINE_D) < 30 ? (prismRef.deviation / DEG).toFixed(2) : prismRays.some((r) => r.tir) ? 'TIR' : '—'}
-            unit="°"
+            value={prismD.deviation !== null ? (prismD.deviation / DEG).toFixed(2) : prismD.tir ? 'TIR' : '—'}
+            unit={prismD.deviation !== null ? '°' : ''}
             color="#34d399"
             sublabel={`θ₁ = ${prismTheta.toFixed(1)}° on the entry face`}
           />
@@ -823,7 +830,17 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
           value={(100 * fDelivered).toFixed(1)}
           unit="%"
           color="#f59e0b"
-          sublabel={bundle ? 'mean over the launch bundle' : fray.guided ? 'TIR: only end-face Fresnel loss' : `leaks ${(100 * fLeakPerBounce).toFixed(1)} % per bounce`}
+          sublabel={
+            bundle
+              ? 'mean over the launch bundle'
+              : fray.path.leaks.length > 0
+                ? fray.guided
+                  ? `bend spills light: ${fray.path.leaks.length} leaky bounce${fray.path.leaks.length > 1 ? 's' : ''}`
+                  : `leaks ${(100 * fLeakPerBounce).toFixed(1)} % per bounce`
+                : fray.guided
+                  ? 'TIR: only end-face Fresnel loss'
+                  : 'refracted out of the core'
+          }
         />
         <MetricCard
           label="Wall Incidence"
@@ -1119,7 +1136,8 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
                 onClick={() => {
                   updateFiber(pr.p, true);
                   setFiberPreset(pr.id);
-                  setLaunchDeg((d) => Math.min(d, acceptanceAngle(pr.p.NA ?? fiber.NA) / DEG * 0.7));
+                  const limit = (0.7 * acceptanceAngle(pr.p.NA ?? fiber.NA)) / DEG;
+                  setLaunchDeg((d) => Math.sign(d) * Math.min(Math.abs(d), limit));
                 }}
                 className={pillBtn(fiberPreset === pr.id)}
               >
