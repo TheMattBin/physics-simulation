@@ -1967,15 +1967,15 @@ export const SIMULATIONS: SimulationEntry[] = [
         {
           label: 'Tuned Mass Damper (Den Hartog)',
           latex:
-            '\\begin{gathered} \\mu = \\frac{m}{M}, \\qquad \\frac{f_d}{f_s} = \\frac{1}{1 + \\mu}, \\qquad \\zeta_d = \\sqrt{\\frac{3\\mu}{8(1 + \\mu)^3}} \\\\ \\left.\\frac{X}{X_{\\text{st}}}\\right|_{\\max} \\approx \\sqrt{1 + \\frac{2}{\\mu}} \\end{gathered}',
+            '\\begin{gathered} \\mu = \\frac{m}{M}, \\qquad \\frac{f_d}{f_s} = \\frac{1}{1 + \\mu}, \\qquad \\zeta_d = \\sqrt{\\frac{3\\mu}{8(1 + \\mu)}} \\\\ \\left.\\frac{X}{X_{\\text{st}}}\\right|_{\\max} \\approx \\sqrt{1 + \\frac{2}{\\mu}} \\end{gathered}',
           explanation:
-            'A damper only a few percent of the structure’s mass splits the single resonance into two much lower peaks. Den Hartog’s rules choose the tuning and damping that make the two peaks equal. The price is the damper’s own large stroke, and a mistuned damper helps far less.',
+            'A damper only a few percent of the structure’s mass splits the single resonance into two much lower peaks. Den Hartog’s rules choose the tuning and damping (with ζ_d = c₂/(2mω_d)) that make the two peaks equal. The price is the damper’s own large stroke, and a mistuned damper helps far less.',
         },
       ],
       assumptions: [
         'Pendulums swing through small angles (sin θ ≈ θ), and the coupling springs act along the line of the bobs. The chain has free ends and identical pendulums. Damping acts on each bob alike (rate γ), which keeps the normal modes uncoupled. The motion is computed exactly from the modal solution: total energy drifts only by round-off (~10⁻¹²).',
         'The driven oscillator is pushed through its spring by a crank (x″ + 2ζω₀x′ + ω₀²x = aω₀² cos φ). Each step uses the exact solution, steady state plus an exactly decaying transient, re-anchored whenever the drive frequency changes, so a slow sweep has no integration error.',
-        'Each structure is modelled by its first vibration mode as a single mass M, spring and damper (ζ_s). The shape drawn on the towers is only illustrative. The tuned mass damper is a second mass on a spring and dashpot. Its damping makes the modes non-classical, so this system is integrated with RK4 (≥ 120 steps per period; energy error ~10⁻⁸ over 250 periods without damping). Its frequency-response curves are exact complex-algebra results, and the RK4 steady state matches them to 10⁻⁵.',
+        'Each structure is modelled by its first vibration mode as a single mass M, spring and damper (ζ_s). The shape drawn on the towers is only illustrative. The tuned mass damper is a second mass on a spring and dashpot. Its damping makes the modes non-classical, so this system is integrated with RK4 (≥ 120 steps per period; energy error ~10⁻⁶ over 250 periods without damping). Its frequency-response curves are exact complex-algebra results, and the RK4 steady state matches them to 10⁻⁵.',
         'Loads are idealised: a steady sinusoidal force (wind vortex shedding, footfalls), a slow sweep, or an instantaneous gust (a velocity kick). Sizes are illustrative, with the force amplitude set by the static deflection it would cause. Real dampers also have to limit their stroke, and real buildings have several modes.',
       ],
       experiments: [
@@ -1998,7 +1998,7 @@ export const SIMULATIONS: SimulationEntry[] = [
           prompt:
             'In Tuned Mass Damper, run the Tall Building at resonance and compare the two towers. Lock the damper, then try Mistuned Damper and Frequency Sweep. Change μ and press Apply Den Hartog Optimum.',
           takeaway:
-            'A damper with 1 % of the modal mass, tuned to f_d/f_s = 0.990 with ζ_d = 6.0 %, cuts the peak amplification from 50 to 11.6. At resonance the sway drops from 200 mm to about 39 mm, while the damper itself swings about 0.3 m. Locked, it is just extra mass. Tuned 12 % too high, it leaves a peak of 32. Doubling μ lowers the peaks further, close to Den Hartog’s √(1 + 2/μ).',
+            'A damper with 1 % of the modal mass, tuned to f_d/f_s = 0.990 with ζ_d = 6.1 %, cuts the peak amplification from 50 to 11.6. At resonance the sway drops from 200 mm to about 40 mm, while the damper itself swings about 0.32 m. Locked, it is just extra mass. Tuned 12 % too high, it leaves a peak of 32. Doubling μ lowers the peaks further, close to Den Hartog’s √(1 + 2/μ).',
         },
       ],
     },

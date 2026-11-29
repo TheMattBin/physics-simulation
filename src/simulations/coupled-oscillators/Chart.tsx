@@ -34,6 +34,7 @@ interface ChartProps {
 }
 
 function niceStep(span: number, target: number): number {
+  if (!(span > 0) || !Number.isFinite(span)) return 1;
   const raw = span / Math.max(1, target);
   const mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const r = raw / mag;
@@ -108,8 +109,10 @@ export function Chart({
       const x1 = tx(xRange[1]);
       const y0 = ty(yRange[0]);
       const y1 = ty(yRange[1]);
-      const toX = (v: number) => padL + ((tx(v) - x0) / (x1 - x0)) * pw;
-      const toY = (v: number) => padT + ph - ((ty(v) - y0) / (y1 - y0)) * ph;
+      const xSpan = x1 - x0 || 1;
+      const ySpan = y1 - y0 || 1;
+      const toX = (v: number) => padL + ((tx(v) - x0) / xSpan) * pw;
+      const toY = (v: number) => padT + ph - ((ty(v) - y0) / ySpan) * ph;
 
       ctx.font = '10px "JetBrains Mono", ui-monospace, monospace';
       ctx.lineWidth = 1;

@@ -52,18 +52,44 @@ function spring(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: numbe
 }
 
 function dashpot(ctx: CanvasRenderingContext2D, x: number, yTop: number, yBot: number, w: number) {
+  const span = yBot - yTop;
+  if (span < 6) return;
   const mid = (yTop + yBot) / 2;
+  const hTop = Math.min(12, span * 0.36);
+  const hBot = Math.min(10, span * 0.32);
+  const pOff = Math.min(6, hTop * 0.5);
   ctx.beginPath();
   ctx.moveTo(x, yTop);
-  ctx.lineTo(x, mid - 6);
-  ctx.moveTo(x - w, mid - 6);
-  ctx.lineTo(x + w, mid - 6);
-  ctx.moveTo(x - w - 3, mid - 12);
-  ctx.lineTo(x - w - 3, mid + 10);
-  ctx.lineTo(x + w + 3, mid + 10);
-  ctx.lineTo(x + w + 3, mid - 12);
-  ctx.moveTo(x, mid + 10);
+  ctx.lineTo(x, mid - pOff);
+  ctx.moveTo(x - w, mid - pOff);
+  ctx.lineTo(x + w, mid - pOff);
+  ctx.moveTo(x - w - 3, mid - hTop);
+  ctx.lineTo(x - w - 3, mid + hBot);
+  ctx.lineTo(x + w + 3, mid + hBot);
+  ctx.lineTo(x + w + 3, mid - hTop);
+  ctx.moveTo(x, mid + hBot);
   ctx.lineTo(x, yBot);
+  ctx.stroke();
+}
+
+function dashpotH(ctx: CanvasRenderingContext2D, xLeft: number, xRight: number, y: number, h: number) {
+  const span = xRight - xLeft;
+  if (span < 6) return;
+  const mid = (xLeft + xRight) / 2;
+  const wLeft = Math.min(11, span * 0.35);
+  const wRight = Math.min(9, span * 0.3);
+  const pOff = Math.min(5, wLeft * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(xLeft, y);
+  ctx.lineTo(mid - pOff, y);
+  ctx.moveTo(mid - pOff, y - h);
+  ctx.lineTo(mid - pOff, y + h);
+  ctx.moveTo(mid - wLeft, y - h - 2.5);
+  ctx.lineTo(mid + wRight, y - h - 2.5);
+  ctx.lineTo(mid + wRight, y + h + 2.5);
+  ctx.lineTo(mid - wLeft, y + h + 2.5);
+  ctx.moveTo(mid + wRight, y);
+  ctx.lineTo(xRight, y);
   ctx.stroke();
 }
 
@@ -168,7 +194,17 @@ export function drawPendulums(ctx: CanvasRenderingContext2D, width: number, heig
   const px0 = (width - pw) / 2;
   const cw = pw / N;
   const eMax = Math.max(1e-12, ...inp.modalE);
-  label(ctx, 'normal modes: energy in each mode stays constant (no damping)', px0, py - 14, '#94a3b8', 'left', `10px ${FONT_SANS}`);
+  label(
+    ctx,
+    inp.p.gamma > 0
+      ? `normal modes: modal energies decay as e^(−2γt) (γ = ${inp.p.gamma.toFixed(3)} s⁻¹)`
+      : 'normal modes: energy in each mode stays constant (no damping)',
+    px0,
+    py - 14,
+    '#94a3b8',
+    'left',
+    `10px ${FONT_SANS}`,
+  );
   for (let n = 0; n < N; n++) {
     const cx = px0 + n * cw;
     ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
@@ -219,6 +255,9 @@ export interface ResonanceDrawInput {
   /** Steady-state amplitude and phase lag predicted for the current ω */
   Xss: number;
   delta: number;
+  /** Transient-safe instantaneous response phasor radius & angle */
+  instAmp: number;
+  instAngle: number;
   /** Metres → px scale for displacements */
   scale: number;
 }
@@ -280,20 +319,22 @@ export function drawResonance(ctx: CanvasRenderingContext2D, width: number, heig
   ctx.stroke();
   ctx.setLineDash([]);
   // Steady-state envelope
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-  ctx.beginPath();
-  for (const s of [-1, 1]) {
-    ctx.moveTo(cx - 60, restMass - s * inp.Xss * inp.scale);
-    ctx.lineTo(cx - 36, restMass - s * inp.Xss * inp.scale);
+  if (Number.isFinite(inp.Xss)) {
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.beginPath();
+    for (const s of [-1, 1]) {
+      ctx.moveTo(cx - 60, restMass - s * inp.Xss * inp.scale);
+      ctx.lineTo(cx - 36, restMass - s * inp.Xss * inp.scale);
+    }
+    ctx.stroke();
+    label(ctx, 'steady-state amplitude', cx - 62, restMass - inp.Xss * inp.scale - 8, '#38bdf8', 'right', `9px ${FONT_SANS}`);
   }
-  ctx.stroke();
-  label(ctx, 'steady-state amplitude', cx - 62, restMass - inp.Xss * inp.scale - 8, '#38bdf8', 'right', `9px ${FONT_SANS}`);
 
   // Phasor diagram
   const pcx = width * 0.72;
   const pcy = height * 0.45;
   const pr = Math.min(width * 0.2, height * 0.33);
-  const amax = Math.max(inp.a, inp.Xss, Math.hypot(inp.x, inp.v / inp.w)) * 1.05;
+  const amax = Math.max(inp.a, Number.isFinite(inp.Xss) ? inp.Xss : 0, inp.instAmp, 1e-6) * 1.05;
   const k = pr / amax;
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
   ctx.lineWidth = 1;
@@ -321,10 +362,11 @@ export function drawResonance(ctx: CanvasRenderingContext2D, width: number, heig
   };
   // Phasors rotate counter-clockwise at ω; the real part is the displacement
   ph(inp.phase, inp.a, '#f59e0b', 2.5);
-  ph(inp.phase - inp.delta, inp.Xss, 'rgba(56, 189, 248, 0.45)', 2);
-  // Instantaneous response phasor x − i v/ω (includes any transient)
-  const instAng = Math.atan2(-inp.v / inp.w, inp.x);
-  ph(instAng, Math.hypot(inp.x, inp.v / inp.w), '#38bdf8', 2.5);
+  if (Number.isFinite(inp.Xss)) {
+    ph(inp.phase - inp.delta, inp.Xss, 'rgba(56, 189, 248, 0.45)', 2);
+  }
+  // Instantaneous response phasor (real part x; transient velocity scaled by ω₀)
+  ph(inp.instAngle, inp.instAmp, '#38bdf8', 2.5);
   ctx.strokeStyle = '#34d399';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -346,6 +388,8 @@ export interface TmdDrawInput {
   force: number;
   /** Metres → px for sway */
   scale: number;
+  /** Reference TMD relative stroke in px used to size the roof rail */
+  maxRelPx: number;
   bareEnv: number;
   tmdEnv: number;
   strokeEnv: number;
@@ -398,7 +442,7 @@ function drawBridges(ctx: CanvasRenderingContext2D, width: number, height: numbe
   const x0 = 70;
   const x1 = width - 70;
   const span = x1 - x0;
-  const rows = [height * 0.27, height * 0.66];
+  const rows = [height * 0.25, height * 0.6];
   const titles = ['without damper', inp.locked ? 'damper locked' : 'with tuned mass damper'];
   const disp = [inp.bare.x, inp.tmd.x1];
   const envs = [inp.bareEnv, inp.tmdEnv];
@@ -456,7 +500,7 @@ function drawBridges(ctx: CanvasRenderingContext2D, width: number, height: numbe
   // Absorber hung under the damped deck's midspan
   const mid = x0 + span / 2;
   const deckY = rows[1] + inp.tmd.x1 * inp.scale;
-  const restDrop = 58;
+  const restDrop = Math.round(0.18 * height);
   const massY = deckY + restDrop + (inp.locked ? 0 : (inp.tmd.x2 - inp.tmd.x1) * inp.scale);
   const mw = 34 + 140 * Math.sqrt(inp.p.mu);
   ctx.strokeStyle = '#cbd5e1';
@@ -466,7 +510,15 @@ function drawBridges(ctx: CanvasRenderingContext2D, width: number, height: numbe
   ctx.fillStyle = '#f59e0b';
   ctx.fillRect(mid - mw / 2, massY - 12, mw, 24);
   label(ctx, 'TMD', mid, massY, '#0f172a', 'center', `bold 10px ${FONT_MONO}`);
-  label(ctx, `stroke ±${(inp.strokeEnv * 1000).toFixed(1)} mm`, mid + mw / 2 + 10, massY, '#f59e0b', 'left', `10px ${FONT_MONO}`);
+  label(
+    ctx,
+    inp.locked ? 'stroke 0.0 mm (locked)' : `stroke ±${(inp.strokeEnv * 1000).toFixed(1)} mm`,
+    mid + mw / 2 + 10,
+    massY,
+    '#f59e0b',
+    'left',
+    `10px ${FONT_MONO}`,
+  );
   label(ctx, `bounce drawn ×${(inp.scale / 1000).toPrecision(2)} (px per mm)`, 12, 18, '#64748b', 'left', `10px ${FONT_SANS}`);
 }
 
@@ -486,11 +538,12 @@ export function drawTmd(ctx: CanvasRenderingContext2D, width: number, height: nu
   ctx.lineTo(width, groundY);
   ctx.stroke();
   const H = Math.min(height * 0.7, 360);
-  const W = 70;
+  const W = Math.min(70, width * 0.12);
   const cols = [width * 0.27, width * 0.68];
   const titles = ['without damper', inp.locked ? 'damper locked' : 'with tuned mass damper'];
   const xs = [inp.bare.x, inp.tmd.x1];
   const envs = [inp.bareEnv, inp.tmdEnv];
+  const maxFl = Math.min(54, width * 0.07);
   for (let i = 0; i < 2; i++) {
     const cx = cols[i];
     const dx = xs[i] * inp.scale;
@@ -509,10 +562,10 @@ export function drawTmd(ctx: CanvasRenderingContext2D, width: number, height: nu
     label(ctx, titles[i], cx, groundY + 18, i === 0 ? '#fb7185' : '#34d399', 'center', `12px ${FONT_SANS}`);
     label(ctx, `roof sway ±${(envs[i] * 1000).toFixed(envs[i] < 0.01 ? 2 : 1)} mm`, cx, groundY + 34, '#cbd5e1', 'center', `11px ${FONT_MONO}`);
     // Wind / load arrow at the roof
-    const fl = Math.max(-60, Math.min(60, inp.force * 60));
+    const fl = Math.max(-maxFl, Math.min(maxFl, inp.force * maxFl));
     if (Math.abs(fl) > 1) {
       const ay = groundY - H * 0.85;
-      const ax = cx - W / 2 - 18 + dx * 0.9 - (fl > 0 ? 0 : -W - 36);
+      const ax = cx - W / 2 - 16 + dx * 0.9 - (fl > 0 ? 0 : -W - 32);
       ctx.strokeStyle = 'rgba(251, 113, 133, 0.8)';
       ctx.fillStyle = 'rgba(251, 113, 133, 0.8)';
       ctx.lineWidth = 2;
@@ -529,21 +582,46 @@ export function drawTmd(ctx: CanvasRenderingContext2D, width: number, height: nu
       ctx.fill();
     }
   }
-  // Absorber on the right tower's roof: mass on rails, spring + damper to the structure
+  // Absorber on the right tower's roof: mass on an outrigger rail frame, spring + damper to the structure
   const cx = cols[1];
   const roofX = cx + inp.tmd.x1 * inp.scale;
   const roofY = groundY - H;
-  const relPx = (inp.tmd.x2 - inp.tmd.x1) * inp.scale;
+  const relPx = inp.locked ? 0 : (inp.tmd.x2 - inp.tmd.x1) * inp.scale;
+  const mw = Math.min(26 + 120 * Math.sqrt(inp.p.mu), width * 0.1);
+  const railHalf = Math.max(W / 2 + 22, (inp.locked ? 0 : Math.max(inp.maxRelPx, Math.abs(relPx))) + mw / 2 + 18);
+  if (railHalf > W / 2 + 6) {
+    // Diagonal outrigger struts supporting the roof track overhang
+    ctx.strokeStyle = 'rgba(71, 85, 105, 0.75)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(roofX - W / 2 + 2, roofY + 14);
+    ctx.lineTo(roofX - railHalf + 6, roofY);
+    ctx.moveTo(roofX + W / 2 - 2, roofY + 14);
+    ctx.lineTo(roofX + railHalf - 6, roofY);
+    ctx.stroke();
+  }
   ctx.fillStyle = '#475569';
-  ctx.fillRect(roofX - W / 2 - 30, roofY - 4, W + 60, 4);
-  const mx = roofX + (inp.locked ? 0 : relPx);
-  const mw = 26 + 120 * Math.sqrt(inp.p.mu);
+  ctx.fillRect(roofX - railHalf, roofY - 4, railHalf * 2, 4);
+  // End-stop stanchions
+  ctx.fillRect(roofX - railHalf, roofY - 24, 4, 24);
+  ctx.fillRect(roofX + railHalf - 4, roofY - 24, 4, 24);
+  const mx = roofX + relPx;
   ctx.strokeStyle = '#cbd5e1';
   ctx.lineWidth = 1.3;
-  spring(ctx, roofX - W / 2 - 26, roofY - 16, mx - mw / 2, roofY - 16, 6, 5);
+  spring(ctx, roofX - railHalf + 4, roofY - 16, mx - mw / 2, roofY - 16, 6, 5);
+  ctx.strokeStyle = '#94a3b8';
+  dashpotH(ctx, mx + mw / 2, roofX + railHalf - 4, roofY - 16, 4.5);
   ctx.fillStyle = '#f59e0b';
   ctx.fillRect(mx - mw / 2, roofY - 30, mw, 26);
   label(ctx, 'TMD', mx, roofY - 17, '#0f172a', 'center', `bold 10px ${FONT_MONO}`);
-  label(ctx, `stroke ±${(inp.strokeEnv * 1000).toFixed(0)} mm`, roofX, roofY - 44, '#f59e0b', 'center', `10px ${FONT_MONO}`);
+  label(
+    ctx,
+    inp.locked ? 'stroke 0.0 mm (locked)' : `stroke ±${(inp.strokeEnv * 1000).toFixed(inp.strokeEnv < 0.01 ? 1 : 0)} mm`,
+    roofX,
+    roofY - 44,
+    '#f59e0b',
+    'center',
+    `10px ${FONT_MONO}`,
+  );
   label(ctx, `sway drawn ×${(inp.scale / 1000).toPrecision(2)} (px per mm)`, 12, 18, '#64748b', 'left', `10px ${FONT_SANS}`);
 }

@@ -23,6 +23,7 @@ import {
   peakResponse,
   pendulumEnergies,
   qualityFactor,
+  responsePhasor,
   stepChain,
   stepTmd,
   steadyResponse,
@@ -125,22 +126,25 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     ];
   }, [res.zeta]);
 
-  const [rt] = useState(() => ({
-    chain: { x: [0.06, 0], v: [0, 0] } as ChainState,
-    chainE0: 0,
-    res: { x: 0, v: 0, phase: 0, f: RES_DEFAULT.fDrive },
-    tmd: {
-      bare: { x: 0, v: 0 },
-      sys: { x1: 0, v1: 0, x2: 0, v2: 0 } as TmdState,
-      phase: 0,
-      t: 0,
-      f: 0,
-      bareEnv: 0,
-      tmdEnv: 0,
-      strokeEnv: 0,
-    },
-    drag: -1,
-  }));
+  const [rt] = useState(() => {
+    const initChain: ChainState = { x: [0.06, 0], v: [0, 0] };
+    return {
+      chain: initChain,
+      chainE0: chainEnergy(chainParams(PEND_DEFAULT), initChain),
+      res: { x: 0, v: 0, phase: 0, f: RES_DEFAULT.fDrive },
+      tmd: {
+        bare: { x: 0, v: 0 },
+        sys: { x1: 0, v1: 0, x2: 0, v2: 0 } as TmdState,
+        phase: 0,
+        t: 0,
+        f: 0,
+        bareEnv: 0,
+        tmdEnv: 0,
+        strokeEnv: 0,
+      },
+      drag: -1,
+    };
+  });
   const [buffers] = useState(() => ({
     pend: Array.from({ length: 8 }, () => new RingBuffer<number>(PLOT_CAP)),
     drive: new RingBuffer<number>(PLOT_CAP),
@@ -161,9 +165,9 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
   };
 
   const resetChain = useCallback(
-    (x: number[]) => {
+    (x: number[], nextCp: ChainParams = live.current.cp) => {
       rt.chain = { x: [...x], v: new Array(x.length).fill(0) };
-      rt.chainE0 = chainEnergy(live.current.cp, rt.chain);
+      rt.chainE0 = chainEnergy(nextCp, rt.chain);
       buffers.pend.forEach((b) => b.clear());
       setTick((n) => n + 1);
     },
@@ -178,6 +182,19 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     setTick((n) => n + 1);
   }, [rt, buffers]);
 
+  const triggerGust = useCallback(() => {
+    const L = live.current;
+    const ws = TWO_PI * L.tp.fs;
+    const kick = ws * 20 * (L.tmd.xstMm / 1000);
+    rt.tmd.bare.v += kick;
+    const k1 = L.locked ? kick / (1 + L.tp.mu) : kick;
+    rt.tmd.sys = {
+      ...rt.tmd.sys,
+      v1: rt.tmd.sys.v1 + k1,
+      v2: L.locked ? rt.tmd.sys.v2 + k1 : rt.tmd.sys.v2,
+    };
+  }, [rt]);
+
   const resetTmd = useCallback(() => {
     const t = rt.tmd;
     t.bare = { x: 0, v: 0 };
@@ -188,10 +205,13 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     t.bareEnv = 0;
     t.tmdEnv = 0;
     t.strokeEnv = 0;
+    if (live.current.load === 'gust') {
+      triggerGust();
+    }
     buffers.bare.clear();
     buffers.damped.clear();
     setTick((n) => n + 1);
-  }, [rt, buffers]);
+  }, [rt, buffers, triggerGust]);
 
   useEffect(() => {
     rt.chainE0 = chainEnergy(cp, rt.chain);
@@ -291,12 +311,21 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
       const r = rt.res;
       const w0 = TWO_PI * res.f0;
       const a = res.aCm / 100;
-      const w = TWO_PI * r.f;
+      const fNow = sweeping ? r.f : res.fDrive;
+      const w = TWO_PI * fNow;
       const ss = steadyResponse(w0, res.zeta, w);
+      const ph = responsePhasor(r.x, r.v, w0, res.zeta, a, w, r.phase);
       // Largest steady amplitude over all drive frequencies: a/(2ζ√(1 − ζ²)) below ζ = 1/√2, else a
       const maxGain = res.zeta < Math.SQRT1_2 ? 1 / (2 * res.zeta * Math.sqrt(1 - res.zeta * res.zeta)) : 1;
       const xPeak = a * maxGain;
-      const scale = (0.24 * height) / Math.max(a * 1.5, Math.min(xPeak, 50 * a) * 1.05, Math.abs(r.x) * 1.05);
+      const maxSwayPx = Math.min(0.24 * height, 0.58 * height - 176);
+      const scale =
+        maxSwayPx /
+        Math.max(
+          (a * maxSwayPx) / 26,
+          Math.min(xPeak, 50 * a) * 1.05,
+          Math.abs(r.x) * 1.05,
+        );
       drawResonance(ctx, width, height, {
         x: r.x,
         v: r.v,
@@ -306,20 +335,70 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
         w,
         Xss: a * ss.gain,
         delta: ss.delta,
+        instAmp: ph.amp,
+        instAngle: ph.angle,
         scale,
       });
     } else {
       const t = rt.tmd;
       const xst = tmd.xstMm / 1000;
+      const ws = TWO_PI * tmd.fs;
       const peak = xst / (2 * tmd.zetaS);
       const kind = tmd.preset === 'bridge' || tmd.preset === 'floor' ? 'bridge' : 'building';
-      const scale = ((kind === 'bridge' ? 0.09 * height : 0.13 * width)) / Math.max(peak, t.bareEnv, 1e-6);
+      const driveW = TWO_PI * (load === 'harmonic' ? tmd.driveRatio * tmd.fs : t.f);
+      const ssAtDrive =
+        load === 'harmonic'
+          ? locked
+            ? {
+                x1: steadyResponse(ws / Math.sqrt(1 + tp.mu), tp.zetaS / Math.sqrt(1 + tp.mu), driveW).gain,
+                stroke: 0,
+              }
+            : tmdResponse(tp, driveW)
+          : { x1: 0, stroke: 0 };
+      const bareRef = Math.max(load === 'gust' ? 22 * xst : peak, t.bareEnv, Math.abs(t.bare.x), 1e-6);
+      const tmdRef = Math.max(
+        t.tmdEnv,
+        Math.abs(t.sys.x1),
+        Number.isFinite(ssAtDrive.x1) ? ssAtDrive.x1 * xst : 0,
+      );
+      const relNow = locked ? 0 : Math.abs(t.sys.x2 - t.sys.x1);
+      const relRef = locked
+        ? 0
+        : Math.max(
+            t.strokeEnv,
+            relNow,
+            Number.isFinite(ssAtDrive.stroke) ? ssAtDrive.stroke * xst : 0,
+          );
+      let scale: number;
+      if (kind === 'bridge') {
+        const restDrop = Math.round(0.18 * height);
+        const sBare = (0.09 * height) / bareRef;
+        const sUp = relRef > 0 ? Math.max(20, restDrop - 38) / relRef : Infinity;
+        const sDown =
+          tmdRef + relRef > 0 ? Math.max(24, 0.4 * height - restDrop - 26) / (tmdRef + relRef) : Infinity;
+        scale = Math.min(sBare, sUp, sDown);
+      } else {
+        const W = Math.min(70, width * 0.12);
+        const mw = Math.min(26 + 120 * Math.sqrt(tp.mu), width * 0.1);
+        const sBare = (0.13 * width) / bareRef;
+        const sStroke = relRef > 0 ? Math.max(20, Math.min(0.14 * width, W * 1.65)) / relRef : Infinity;
+        const sRight =
+          tmdRef + relRef > 0
+            ? Math.max(24, 0.32 * width - mw / 2 - 30) / (tmdRef + relRef)
+            : Infinity;
+        const sGap =
+          bareRef + tmdRef + relRef > 0
+            ? Math.max(36, 0.41 * width - W / 2 - mw / 2 - 36) / (bareRef + tmdRef + relRef)
+            : Infinity;
+        scale = Math.min(sBare, sStroke, sRight, sGap);
+      }
       drawTmd(ctx, width, height, {
         p: tp,
         bare: t.bare,
         tmd: t.sys,
         force: load === 'gust' ? 0 : Math.cos(t.phase),
         scale,
+        maxRelPx: relRef * scale,
         bareEnv: t.bareEnv,
         tmdEnv: t.tmdEnv,
         strokeEnv: t.strokeEnv,
@@ -351,7 +430,8 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
 
   // ---------------- Pointer: drag a pendulum bob ----------------
   const bobAt = (px: number, py: number, w: number, h: number): number => {
-    for (let j = 0; j < pend.N; j++) {
+    const nLim = Math.min(pend.N, rt.chain.x.length);
+    for (let j = 0; j < nLim; j++) {
       const [bx, by] = bobPosition(w, h, pend.N, pend.L, j, rt.chain.x[j]);
       if (Math.hypot(px - bx, py - by) < 20) return j;
     }
@@ -383,6 +463,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
       xs[rt.drag] = x;
       rt.chain = { x: xs, v: new Array(pend.N).fill(0) };
       rt.chainE0 = chainEnergy(cp, rt.chain);
+      if (!runningRef.current) setTick((n) => n + 1);
       return;
     }
     hoverRef.current = bobAt(px, py, rect.width, rect.height);
@@ -393,6 +474,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
       rt.drag = -1;
       rt.chainE0 = chainEnergy(cp, rt.chain);
       buffers.pend.forEach((b) => b.clear());
+      setTick((n) => n + 1);
     }
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     e.currentTarget.style.cursor = hoverRef.current >= 0 ? 'grab' : 'default';
@@ -443,7 +525,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           label="Total Energy Drift"
           value={drift !== null ? drift.toExponential(1) : 'damped'}
           color="#a78bfa"
-          sublabel={drift !== null ? 'exact modal solution (round-off only)' : `γ = ${pend.gamma.toFixed(3)} s⁻¹: each mode decays as e^(−γt)`}
+          sublabel={drift !== null ? 'exact modal solution (round-off only)' : `γ = ${pend.gamma.toFixed(3)} s⁻¹: amplitudes decay as e^(−γt)`}
         />
       </div>
     );
@@ -471,8 +553,11 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
                 key={n}
                 type="button"
                 onClick={() => {
-                  resetChain(pullFirst(n, pend.L));
-                  setPend((s) => ({ ...s, N: n }));
+                  const next = { ...pend, N: n };
+                  const nextCp = chainParams(next);
+                  live.current.cp = nextCp;
+                  setPend(next);
+                  resetChain(pullFirst(n, next.L), nextCp);
                 }}
                 className={pillBtn(pend.N === n)}
               >
@@ -487,7 +572,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
             <button
               type="button"
               onClick={() => {
-                resetChain(pullFirst(pend.N, pend.L));
+                resetChain(pullFirst(pend.N, pend.L), cp);
                 setRunning(true);
               }}
               className={pillBtn(false)}
@@ -500,7 +585,10 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
                 type="button"
                 onClick={() => {
                   const amp = (0.06 * pend.L) / 0.8 / Math.max(...phi.map(Math.abs));
-                  resetChain(phi.map((c) => c * amp));
+                  resetChain(
+                    phi.map((c) => c * amp),
+                    cp,
+                  );
                   setRunning(true);
                 }}
                 className={pillBtn(false)}
@@ -520,8 +608,11 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           unit=" m"
           precision={2}
           onChange={(v) => {
-            resetChain(pullFirst(pend.N, v));
-            setPend((s) => ({ ...s, L: v }));
+            const next = { ...pend, L: v };
+            const nextCp = chainParams(next);
+            live.current.cp = nextCp;
+            setPend(next);
+            resetChain(pullFirst(next.N, v), nextCp);
           }}
         />
         <ParameterSlider
@@ -533,7 +624,13 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           unit=" s⁻²"
           precision={2}
           hint="Weak coupling → slow beats; strong coupling → widely spaced mode frequencies."
-          onChange={(v) => setPend((s) => ({ ...s, kappa: v }))}
+          onChange={(v) => {
+            const next = { ...pend, kappa: v };
+            const nextCp = chainParams(next);
+            live.current.cp = nextCp;
+            rt.chainE0 = chainEnergy(nextCp, rt.chain);
+            setPend(next);
+          }}
         />
         <ParameterSlider
           label="Damping γ"
@@ -551,9 +648,10 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     const r = rt.res;
     const w0 = TWO_PI * res.f0;
     const a = res.aCm / 100;
-    const w = TWO_PI * r.f;
+    const fNow = sweeping ? r.f : res.fDrive;
+    const w = TWO_PI * fNow;
     const ss = steadyResponse(w0, res.zeta, w);
-    const ampNow = Math.hypot(r.x, r.v / w);
+    const ampNow = responsePhasor(r.x, r.v, w0, res.zeta, a, w, r.phase).amp;
     const Q = qualityFactor(res.zeta);
     const wPk = peakFrequency(w0, res.zeta);
     metrics = (
@@ -569,7 +667,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
         <MetricCard label="Phase Lag δ" value={(ss.delta * DEG).toFixed(1)} unit="°" color="#34d399" sublabel="0° slow drive · 90° at resonance · 180° fast drive" />
         <MetricCard
           label="Drive Frequency"
-          value={r.f.toFixed(3)}
+          value={fNow.toFixed(3)}
           unit="Hz"
           color="#f59e0b"
           sublabel={wPk ? `amplitude peaks at ${(wPk / TWO_PI).toFixed(3)} Hz = f₀√(1 − 2ζ²)` : 'overdamped enough: no peak'}
@@ -595,22 +693,35 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           yRange={[0, yTop]}
           series={resonanceSeries}
           markers={[
-            { x: r.f / res.f0, y: ss.gain, color: '#f59e0b', label: 'steady' },
-            { x: r.f / res.f0, y: ampNow / a, color: '#ffffff' },
+            { x: fNow / res.f0, y: ss.gain, color: '#f59e0b', label: 'steady' },
+            { x: fNow / res.f0, y: ampNow / a, color: '#ffffff' },
           ]}
-          version={`${JSON.stringify(res)}|${(r.f / res.f0).toFixed(3)}|${(ampNow / a).toFixed(2)}`}
+          version={`${JSON.stringify(res)}|${(fNow / res.f0).toFixed(3)}|${(ampNow / a).toFixed(2)}`}
           height={180}
         />
       </div>
     );
     controls = (
       <>
-        <ParameterSlider label="Natural Frequency f₀" value={res.f0} min={0.3} max={2.5} step={0.05} unit=" Hz" precision={2} onChange={(v) => setRes((s) => ({ ...s, f0: v, fDrive: clamp(s.fDrive, 0.05, 3 * v) }))} />
+        <ParameterSlider
+          label="Natural Frequency f₀"
+          value={res.f0}
+          min={0.3}
+          max={2.5}
+          step={0.05}
+          unit=" Hz"
+          precision={2}
+          onChange={(v) => {
+            const nextDrive = clamp(res.fDrive, 0.05, 3 * v);
+            if (!sweeping) rt.res.f = nextDrive;
+            setRes((s) => ({ ...s, f0: v, fDrive: clamp(s.fDrive, 0.05, 3 * v) }));
+          }}
+        />
         <ParameterSlider
           label="Damping Ratio ζ (log)"
           value={Math.log10(res.zeta)}
           min={-2.5}
-          max={0}
+          max={0.5}
           step={0.01}
           precision={2}
           hint={`ζ = ${res.zeta.toPrecision(3)}${res.zeta >= 1 ? ' (critically/over-damped)' : ''}`}
@@ -625,15 +736,20 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           unit=" Hz"
           precision={3}
           disabled={sweeping}
-          onChange={(v) => setRes((s) => ({ ...s, fDrive: v }))}
+          onChange={(v) => {
+            if (!sweeping) rt.res.f = v;
+            setRes((s) => ({ ...s, fDrive: v }));
+          }}
         />
         <ParameterSlider label="Drive Amplitude a" value={res.aCm} min={0.2} max={3} step={0.1} unit=" cm" precision={1} onChange={(v) => setRes((s) => ({ ...s, aCm: v }))} />
         <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => {
-              setRes((s) => ({ ...s, fDrive: s.f0 }));
+              rt.res.f = res.f0;
+              live.current.sweeping = false;
               setSweeping(false);
+              setRes((s) => ({ ...s, fDrive: s.f0 }));
             }}
             className={pillBtn(false)}
           >
@@ -645,8 +761,14 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
               if (!sweeping) {
                 live.current.sweeping = true;
                 resetRes();
+                setSweeping(true);
+              } else {
+                const stoppedF = clamp(Math.round(rt.res.f * 200) / 200, 0.05, 3 * res.f0);
+                rt.res.f = stoppedF;
+                live.current.sweeping = false;
+                setSweeping(false);
+                setRes((s) => ({ ...s, fDrive: stoppedF }));
               }
-              setSweeping((s) => !s);
             }}
             className={pillBtn(sweeping)}
           >
@@ -688,15 +810,17 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
         />
         <MetricCard
           label="Damper Stroke"
-          value={(t.strokeEnv * 1000).toFixed(1)}
+          value={(locked ? 0 : t.strokeEnv * 1000).toFixed(1)}
           unit="mm"
           color="#f59e0b"
           sublabel={
-            load === 'harmonic'
-              ? `steady state ${(atDrive.stroke * tmd.xstMm).toFixed(1)} mm at ${driveF.toFixed(3)} Hz`
-              : load === 'sweep'
-                ? `drive now ${driveF.toFixed(3)} Hz`
-                : `free vibration after the gust (f_s = ${tmd.fs.toFixed(2)} Hz)`
+            locked
+              ? '0.0 mm (damper locked)'
+              : load === 'harmonic'
+                ? `steady state ${(atDrive.stroke * tmd.xstMm).toFixed(1)} mm at ${driveF.toFixed(3)} Hz`
+                : load === 'sweep'
+                  ? `drive now ${driveF.toFixed(3)} Hz`
+                  : `free vibration after the gust (f_s = ${tmd.fs.toFixed(2)} Hz)`
           }
         />
         <MetricCard
@@ -719,7 +843,16 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           yRange={[0, yMax]}
           series={[
             { label: 'no damper', color: '#fb7185', points: ratios.map((r) => ({ x: r, y: bareResponse(tp, r * ws) })) },
-            { label: 'with this damper', color: '#34d399', points: ratios.map((r) => ({ x: r, y: tmdResponse(tp, r * ws).x1 })) },
+            {
+              label: locked ? 'damper locked' : 'with this damper',
+              color: '#34d399',
+              points: ratios.map((r) => ({
+                x: r,
+                y: locked
+                  ? steadyResponse(ws / Math.sqrt(1 + tp.mu), tp.zetaS / Math.sqrt(1 + tp.mu), r * ws).gain
+                  : tmdResponse(tp, r * ws).x1,
+              })),
+            },
             {
               label: 'Den Hartog optimum',
               color: '#f59e0b',
@@ -728,7 +861,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
             },
           ]}
           vLines={load === 'gust' ? [] : [{ value: driveF / tmd.fs, color: '#e2e8f0', label: 'drive' }]}
-          version={`${JSON.stringify(tmd)}|${load}|${Math.round(driveF * 1000)}`}
+          version={`${JSON.stringify(tmd)}|${load}|${locked}|${Math.round(driveF * 1000)}`}
           height={180}
         />
         <LivePlot
@@ -737,7 +870,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           version={tick}
           series={[
             { label: 'no damper', color: '#fb7185', values: buffers.bare.toArray() },
-            { label: 'with TMD', color: '#34d399', values: buffers.damped.toArray() },
+            { label: locked ? 'damper locked' : 'with TMD', color: '#34d399', values: buffers.damped.toArray() },
           ]}
         />
       </div>
@@ -752,7 +885,11 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
                 key={pr.id}
                 type="button"
                 onClick={() => {
-                  setTmd(tmdPreset(pr.id));
+                  const next = tmdPreset(pr.id);
+                  live.current.tmd = next;
+                  live.current.tp = tmdParams(next);
+                  live.current.locked = false;
+                  setTmd(next);
                   setLocked(false);
                   setRunning(true);
                 }}
@@ -773,7 +910,16 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
                 ['gust', 'Single Gust'],
               ] as [TmdLoad, string][]
             ).map(([id, text]) => (
-              <button key={id} type="button" onClick={() => setLoad(id)} className={pillBtn(load === id)}>
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  live.current.load = id;
+                  setLoad(id);
+                  setRunning(true);
+                }}
+                className={pillBtn(load === id)}
+              >
                 {text}
               </button>
             ))}
@@ -796,14 +942,16 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
             onClick={() => {
               // Same impulse J = M·kick to both structures (~20 static deflections of sway). A locked
               // damper moves with the structure, so the heavier body (1 + μ) picks up less speed.
-              const kick = ws * 20 * (tmd.xstMm / 1000);
-              rt.tmd.bare.v += kick;
-              const k1 = locked ? kick / (1 + tmd.mu) : kick;
-              rt.tmd.sys = { ...rt.tmd.sys, v1: rt.tmd.sys.v1 + k1, v2: locked ? rt.tmd.sys.v2 + k1 : rt.tmd.sys.v2 };
+              triggerGust();
+              if (!runningRef.current) setTick((n) => n + 1);
             }}
             className="rounded-lg border border-rose-500/45 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
           >
-            Hit Both Towers With a Gust
+            {tmd.preset === 'bridge'
+              ? 'Hit Both Bridges With a Gust'
+              : tmd.preset === 'floor'
+                ? 'Hit Both Structures With a Gust'
+                : 'Hit Both Towers With a Gust'}
           </button>
         )}
         <ParameterSlider
@@ -831,7 +979,21 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           <button type="button" onClick={() => setTmd((s) => ({ ...s, fRatio: dh.fRatio, zetaD: dh.zetaD }))} className={pillBtn(false)}>
             Apply Den Hartog Optimum
           </button>
-          <button type="button" onClick={() => setLocked((l) => !l)} className={pillBtn(locked)}>
+          <button
+            type="button"
+            onClick={() => {
+              setLocked((l) => {
+                const next = !l;
+                live.current.locked = next;
+                if (next) {
+                  rt.tmd.sys = { ...rt.tmd.sys, x2: rt.tmd.sys.x1, v2: rt.tmd.sys.v1 };
+                  rt.tmd.strokeEnv = 0;
+                }
+                return next;
+              });
+            }}
+            className={pillBtn(locked)}
+          >
             Lock Damper: {locked ? 'ON' : 'OFF'}
           </button>
         </div>
@@ -862,7 +1024,9 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
         setTick((n) => n + 1);
       }}
       onReset={() => {
-        if (scenario === 'pendulums') resetChain(pullFirst(pend.N, pend.L)); else if (scenario === 'resonance') {
+        if (scenario === 'pendulums') resetChain(pullFirst(pend.N, pend.L), cp);
+        else if (scenario === 'resonance') {
+          live.current.sweeping = false;
           setSweeping(false);
           resetRes();
         } else resetTmd();

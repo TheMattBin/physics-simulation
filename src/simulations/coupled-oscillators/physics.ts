@@ -51,10 +51,13 @@ export function freeDamped(x: number, v: number, w0: number, zeta: number, dt: n
  * x = a·gain·cos(ωt − δ), gain = 1/√((1 − r²)² + (2ζr)²), tan δ = 2ζr/(1 − r²).
  */
 export function steadyResponse(w0: number, zeta: number, w: number): { gain: number; delta: number } {
+  if (w0 <= 0) return { gain: 0, delta: Math.PI };
   const r = w / w0;
   const re = 1 - r * r;
   const im = 2 * zeta * r;
-  return { gain: 1 / Math.hypot(re, im), delta: Math.atan2(im, re) };
+  const den = Math.hypot(re, im);
+  if (den === 0) return { gain: Infinity, delta: Math.PI / 2 };
+  return { gain: 1 / den, delta: Math.atan2(im, re) };
 }
 
 /**
@@ -71,13 +74,91 @@ export function drivenStep(
   phase: number,
   dt: number,
 ): [number, number] {
+  if (dt === 0) return [x, v];
+  if (w0 <= 0) return [x + v * dt, v];
+  const r = w / w0;
+  const det = Math.hypot(1 - r * r, 2 * zeta * r);
+  if (det >= 1e-3) {
+    const gain = 1 / det;
+    const delta = Math.atan2(2 * zeta * r, 1 - r * r);
+    const A = a * gain;
+    const xp0 = A * Math.cos(phase - delta);
+    const vp0 = -A * w * Math.sin(phase - delta);
+    const [xh, vh] = freeDamped(x - xp0, v - vp0, w0, zeta, dt);
+    const ph1 = phase + w * dt - delta;
+    return [xh + A * Math.cos(ph1), vh - A * w * Math.sin(ph1)];
+  }
+  // Near undamped resonance (det < 1e-3): avoid subtracting huge steady-state terms (~1/det).
+  // Decompose by linearity into exact free evolution + zero-IC forced response.
+  const [xf, vf] = freeDamped(x, v, w0, zeta, dt);
+  if (zeta === 0 && Math.abs(w - w0) <= 1e-12 * w0) {
+    const wt = w0 * dt;
+    const xp = 0.5 * a * (wt * Math.sin(phase + wt) - Math.sin(phase) * Math.sin(wt));
+    const vp = 0.5 * a * w0 * (Math.cos(phase) * Math.sin(wt) + wt * Math.cos(phase + wt));
+    return [xf + xp, vf + vp];
+  }
+  const wScale = Math.max(w0, Math.abs(w));
+  const steps = Math.max(1, Math.ceil((Math.abs(dt) * wScale) / 0.005));
+  const h = dt / steps;
+  const c1 = 2 * zeta * w0;
+  const k1 = w0 * w0;
+  const fAmp = a * k1;
+  let xp = 0;
+  let vp = 0;
+  for (let i = 0; i < steps; i++) {
+    const t0 = i * h;
+    const f0 = fAmp * Math.cos(phase + w * t0);
+    const fm = fAmp * Math.cos(phase + w * (t0 + 0.5 * h));
+    const f1 = fAmp * Math.cos(phase + w * (t0 + h));
+
+    const dx1 = vp;
+    const dv1 = f0 - c1 * vp - k1 * xp;
+
+    const xp2 = xp + 0.5 * h * dx1;
+    const vp2 = vp + 0.5 * h * dv1;
+    const dx2 = vp2;
+    const dv2 = fm - c1 * vp2 - k1 * xp2;
+
+    const xp3 = xp + 0.5 * h * dx2;
+    const vp3 = vp + 0.5 * h * dv2;
+    const dx3 = vp3;
+    const dv3 = fm - c1 * vp3 - k1 * xp3;
+
+    const xp4 = xp + h * dx3;
+    const vp4 = vp + h * dv3;
+    const dx4 = vp4;
+    const dv4 = f1 - c1 * vp4 - k1 * xp4;
+
+    xp += (h / 6) * (dx1 + 2 * dx2 + 2 * dx3 + dx4);
+    vp += (h / 6) * (dv1 + 2 * dv2 + 2 * dv3 + dv4);
+  }
+  return [xf + xp, vf + vp];
+}
+
+/**
+ * Composite response phasor Z = x + i·im whose real part is x, whose steady-state radius and angle
+ * equal (a·gain, phase − δ) identically at every drive frequency ω, and whose transient velocity is
+ * scaled by ω₀ rather than ω so slow drives (ω ≪ ω₀) never blow up the instantaneous amplitude.
+ */
+export function responsePhasor(
+  x: number,
+  v: number,
+  w0: number,
+  zeta: number,
+  a: number,
+  w: number,
+  phase: number,
+): { re: number; im: number; amp: number; angle: number } {
+  if (w0 <= 0) {
+    return { re: x, im: 0, amp: Math.abs(x), angle: x >= 0 ? 0 : Math.PI };
+  }
   const { gain, delta } = steadyResponse(w0, zeta, w);
   const A = a * gain;
-  const xp0 = A * Math.cos(phase - delta);
-  const vp0 = -A * w * Math.sin(phase - delta);
-  const [xh, vh] = freeDamped(x - xp0, v - vp0, w0, zeta, dt);
-  const ph1 = phase + w * dt - delta;
-  return [xh + A * Math.cos(ph1), vh - A * w * Math.sin(ph1)];
+  const im =
+    Number.isFinite(A) && w !== w0
+      ? -v / w0 + A * (1 - w / w0) * Math.sin(phase - delta)
+      : -v / w0;
+  return { re: x, im, amp: Math.hypot(x, im), angle: Math.atan2(im, x) };
 }
 
 /** Quality factor and half-power bandwidth of a lightly damped oscillator. */
@@ -151,10 +232,11 @@ export function stepChain(p: ChainParams, s: ChainState, dt: number, modes = cha
 
 /** Modal amplitudes: energy per unit mass in each mode, ½(q̇² + ωₙ²q²). */
 export function modalEnergies(p: ChainParams, s: ChainState, modes = chainModes(p.N), freqs = chainFrequencies(p)): number[] {
+  const nLim = Math.min(p.N, s.x.length, s.v.length);
   return modes.map((phi, n) => {
     let q = 0;
     let dq = 0;
-    for (let j = 0; j < p.N; j++) {
+    for (let j = 0; j < nLim; j++) {
       q += phi[j] * s.x[j];
       dq += phi[j] * s.v[j];
     }
@@ -167,9 +249,9 @@ export function modalEnergies(p: ChainParams, s: ChainState, modes = chainModes(
  * spring it shares with a neighbour. The sum is the exact total.
  */
 export function pendulumEnergies(p: ChainParams, s: ChainState): number[] {
-  const N = p.N;
-  const e = s.x.map((xj, j) => 0.5 * s.v[j] * s.v[j] + 0.5 * p.wp * p.wp * xj * xj);
-  for (let j = 0; j + 1 < N; j++) {
+  const n = Math.min(p.N, s.x.length, s.v.length);
+  const e = Array.from({ length: n }, (_, j) => 0.5 * s.v[j] * s.v[j] + 0.5 * p.wp * p.wp * s.x[j] * s.x[j]);
+  for (let j = 0; j + 1 < n; j++) {
     const half = 0.25 * p.kappa * (s.x[j + 1] - s.x[j]) ** 2;
     e[j] += half;
     e[j + 1] += half;
@@ -205,11 +287,11 @@ export interface TmdState {
   v2: number;
 }
 
-/** Den Hartog's optimum for a harmonically forced, undamped primary. */
+/** Den Hartog / Brock equal-peak optimum for a harmonically forced, undamped primary (ζ_d = c₂ / (2mω_d)). */
 export function denHartog(mu: number): { fRatio: number; zetaD: number; peak: number } {
   return {
     fRatio: 1 / (1 + mu),
-    zetaD: Math.sqrt((3 * mu) / (8 * Math.pow(1 + mu, 3))),
+    zetaD: Math.sqrt((3 * mu) / (8 * (1 + mu))),
     peak: Math.sqrt(1 + 2 / mu),
   };
 }
@@ -288,15 +370,19 @@ export function tmdResponse(p: TmdParams, w: number): { x1: number; stroke: numb
   // den = a·b − c²
   const denRe = aRe * bRe - aIm * bIm - (cRe * cRe - cIm * cIm);
   const denIm = aRe * bIm + aIm * bRe - 2 * cRe * cIm;
-  const den2 = denRe * denRe + denIm * denIm;
-  // X₁/F = b/den, F = k₁·X_st
-  const x1Re = (bRe * denRe + bIm * denIm) / den2;
-  const x1Im = (bIm * denRe - bRe * denIm) / den2;
-  // X₂ = c/b · X₁ → stroke X₂ − X₁ = (c − b)/b · X₁ = (m ω²)/b · X₁ … computed directly:
-  const x1Mag = Math.hypot(x1Re, x1Im) * k.k1;
+  const denMag = Math.hypot(denRe, denIm);
+  if (denMag === 0) {
+    return { x1: Infinity, stroke: Infinity, phase1: Math.PI / 2 };
+  }
+  // X₁/F = b/den, X₂ − X₁ = ((c − b)/den)·F = (m ω² / den)·F with F = k₁·X_st (cancelling b analytically)
   const bMag = Math.hypot(bRe, bIm);
-  const stroke = ((k.m * w * w) / bMag) * x1Mag;
-  return { x1: x1Mag, stroke, phase1: Math.atan2(-x1Im, x1Re) };
+  const x1Mag = (bMag / denMag) * k.k1;
+  const stroke = (k.m * w * w * k.k1) / denMag;
+  const phase1 =
+    bMag === 0
+      ? 0
+      : Math.atan2(-(bIm * denRe - bRe * denIm), bRe * denRe + bIm * denIm);
+  return { x1: x1Mag, stroke, phase1 };
 }
 
 /** Structure without an absorber (and with the same damping): dynamic amplification factor. */
