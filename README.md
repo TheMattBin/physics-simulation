@@ -14,6 +14,8 @@ A sleek, dark-mode interactive physics laboratory built for high school and univ
   Animated piston-cylinder with thermal reservoirs synchronized to a real-time P–V diagram, shaded net work area `W = ∮ P dV`, and live efficiency comparison against the Carnot ceiling.
 - **Fluid Dynamics — 2D Wind Tunnel & Vortex Shedding**
   Real-time D2Q9 Lattice Boltzmann fluid solver with cylinder, NACA airfoil (adjustable angle of attack), teardrop, flat plate, car coupe, and freehand paint/erase obstacles; visualizes vorticity curl, velocity, pressure fields, smoke streamlines, and live momentum-exchange drag (`C_D`) and lift (`C_L`).
+- **Fluid Dynamics — Bernoulli & Pipe Flow: Venturi Meters, Draining Tanks & Viscous Losses**
+  One-dimensional steady flow through a Venturi tube or orifice plate with piezometer and Pitot tubes, hydraulic and energy grade lines, ISO 5167 discharge coefficients (as-cast Venturi, Reader-Harris/Gallagher orifice), Darcy–Weisbach/Colebrook friction, diffuser and Borda–Carnot losses, and throat cavitation; Torricelli jets and exact draining curves with real orifice coefficients; a siphon with its vapour-pressure crest limit; and Reynolds' dye experiment with laminar vs. turbulent profiles, Hagen–Poiseuille pressure drop and a live Moody chart.
 - **Classical Mechanics — Projectile Motion & Quadratic Air Drag**
   Simultaneous vacuum vs. quadratic-drag RK4 solver with headwind/tailwind control, optimal-angle sweep curves, live velocity/drag vectors, and speed decay toward terminal velocity.
 - **Classical Mechanics — Newton's Laws: Forces, Friction & Free-Body Diagrams**

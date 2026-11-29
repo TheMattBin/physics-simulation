@@ -23,6 +23,7 @@ import { ElectrostaticsPoissonLab } from './electrostatics-poisson';
 import { IsingModelLab } from './ising-model';
 import { OrbitalMechanicsLab } from './orbital-mechanics';
 import { GeometricOpticsLab } from './geometric-optics';
+import { BernoulliFlowLab } from './bernoulli-flow';
 
 export const SIMULATIONS: SimulationEntry[] = [
   {
@@ -1840,6 +1841,85 @@ export const SIMULATIONS: SimulationEntry[] = [
             'In Refraction & Dispersion choose TIR (Water → Air) and sweep θ₁ through 48.6°, then try Diamond Sparkle. Open Raindrop and press Go to Rainbow Ray. Finally, in Fibre Optics, push the launch angle past the acceptance cone and compare Step-Index with Graded-Index pulses.',
           takeaway:
             'Past θ_c = 48.6° (water) or 24.4° (diamond) the reflection becomes total: diamond traps light after only a small tilt, which is why it sparkles. In the drop, rays near b = 0.86 R all leave near 42° (red 42.5°, violet 40.7°): that pile-up is the rainbow. In a plastic fibre (NA = 0.5) rays outside ±30° leak out at every bounce, and a pulse filling the cone spreads by 305 ns per km. A graded-index core with the same NA spreads it by only 8.8 ns.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'bernoulli-flow',
+    title: 'Bernoulli & Pipe Flow: Venturi Meters, Draining Tanks & Viscous Losses',
+    subtitle:
+      'Continuity and Bernoulli in a Venturi or orifice meter with real ISO 5167 coefficients, Torricelli jets and the 10 m siphon limit, and Reynolds’ experiment with Poiseuille flow and the Moody chart.',
+    domain: 'fluids',
+    level: 'HS / University',
+    status: 'ready',
+    phase: 'Phase 13',
+    tags: ['Bernoulli', 'Venturi Meter', 'Torricelli', 'Reynolds & Moody'],
+    equationPreview: 'p + \\tfrac{1}{2}\\rho v^2 + \\rho g z = \\text{const}, \\quad A_1 v_1 = A_2 v_2',
+    summary:
+      'Squeeze water through a Venturi throat and watch the piezometer tubes and energy line respond, compare a Venturi with an orifice plate, drive the throat into cavitation, drain a tank through holes and a siphon, and inject dye to see laminar flow turn turbulent.',
+    component: BernoulliFlowLab,
+    theory: {
+      overview:
+        'For a steady, incompressible flow, mass conservation fixes the speed: wherever a pipe narrows, the same volume per second has to pass through a smaller area, so the fluid speeds up. Bernoulli’s equation is energy conservation per unit volume along a streamline: pressure, kinetic energy and height trade off, so fast flow means low pressure. Engineers use this to measure flow with Venturi and orifice meters, and it explains why a tank empties like a falling stone (Torricelli) and why a siphon cannot lift water much more than 10 m. Real fluids are viscous, though. Friction turns mechanical energy into heat, so the energy line slopes down, and whether a pipe flow is smooth (laminar) or chaotic (turbulent) is set by the Reynolds number.',
+      equations: [
+        {
+          label: 'Continuity & Bernoulli',
+          latex:
+            '\\begin{gathered} Q = A_1 v_1 = A_2 v_2 \\\\ \\frac{p_1}{\\rho g} + \\frac{v_1^2}{2g} + z_1 = \\frac{p_2}{\\rho g} + \\frac{v_2^2}{2g} + z_2 + h_L \\end{gathered}',
+          explanation:
+            'Each term is a head (energy per unit weight, in metres): pressure head, velocity head and elevation. Piezometer tubes rise to the hydraulic grade line p/ρg + z; a Pitot tube facing the flow also picks up v²/2g and rises to the energy line. The head loss h_L is zero for ideal flow and grows with friction and sudden expansions.',
+        },
+        {
+          label: 'Flow Meters (ISO 5167)',
+          latex:
+            '\\begin{gathered} Q = \\frac{C\\,A_2}{\\sqrt{1-\\beta^4}}\\sqrt{\\frac{2\\,\\Delta p}{\\rho}}, \\qquad \\beta = \\frac{D_2}{D_1} \\\\ \\frac{\\Delta\\varpi}{\\Delta p} = \\frac{\\sqrt{1-\\beta^4(1-C^2)} - C\\beta^2}{\\sqrt{1-\\beta^4(1-C^2)} + C\\beta^2} \;\; \\text{(orifice)} \\end{gathered}',
+          explanation:
+            'The discharge coefficient C corrects ideal Bernoulli: about 0.984 for a cast Venturi but only about 0.61 for an orifice plate (Reader-Harris/Gallagher equation), because the jet contracts to a vena contracta. Most of the orifice pressure drop is never recovered (the Borda–Carnot loss Δϖ), whereas a Venturi’s gentle diffuser gives most of it back.',
+        },
+        {
+          label: 'Torricelli & the Siphon',
+          latex:
+            '\\begin{gathered} v = C_v\\sqrt{2g\\,(h - z)}, \\qquad A_T\\frac{dh}{dt} = -C_d\\,a\\sqrt{2g\\,(h - z)} \\\\ p_{\\text{crest}} = p_{\\text{atm}} - \\rho g\\,(z_c - h) - \\tfrac{1}{2}\\rho v^2 \\ge p_{\\text{vap}} \\end{gathered}',
+          explanation:
+            'Water leaves a hole as fast as if it had fallen freely from the surface. With C_d = C_v C_c ≈ 0.61 for a sharp hole, √(h − z) falls linearly in time, so the tank slows as it empties. In a siphon the crest pressure drops below atmospheric. For an ideal siphon p_crest = p_atm − ρg(z_c − z_out), so the crest can be at most about 10.1 m above the outlet before water boils at room temperature (vapour lock).',
+        },
+        {
+          label: 'Reynolds Number, Poiseuille & Darcy–Weisbach',
+          latex:
+            '\\begin{gathered} \\text{Re} = \\frac{\\rho V D}{\\mu}, \\qquad \\frac{\\Delta p}{L} = f\\,\\frac{\\rho V^2}{2D} \\\\ f = \\frac{64}{\\text{Re}} \;(\\text{laminar}), \\qquad \\frac{1}{\\sqrt f} = -2\\log_{10}\\!\\left(\\frac{\\varepsilon}{3.7D} + \\frac{2.51}{\\text{Re}\\sqrt f}\\right) \\end{gathered}',
+          explanation:
+            'Below Re ≈ 2300 the flow is laminar, with a parabolic profile (centre-line speed 2V) and the exact Hagen–Poiseuille drop Δp = 8μLQ/πR⁴. Above about 4000 it is turbulent: the profile is blunt and the friction factor follows the Colebrook equation, which depends on the wall roughness ε. In between, the flow switches back and forth in turbulent puffs.',
+        },
+      ],
+      assumptions: [
+        'Water at 20 °C (ρ = 998.2 kg/m³, μ = 1.002 mPa·s, vapour pressure 2.34 kPa) and steady, incompressible flow. The meter model is one-dimensional: one speed per cross-section, uniform across it. Tracer particles move in slow motion (the inlet shown at 0.22 m/s), but their speed ratios follow continuity exactly.',
+        'Real Venturi: as-cast ISO 5167-4 discharge coefficient C = 0.984 (ISO range 2·10⁵ ≤ Re ≤ 2·10⁶), a 21° convergent, and a 7° diffuser with Gibson’s loss coefficient 0.14 on (v_throat − v₂)²/2g. Pipe friction uses Darcy–Weisbach with Colebrook for commercial steel (ε = 45 μm). The ideal model drops every loss and has C = 1.',
+        'Orifice plate: Reader-Harris/Gallagher C for corner taps (ISO 5167-2, nominally Re ≥ 5000). The vena contracta (taken 0.5 D downstream) follows from C, and the Borda–Carnot loss from it reproduces the ISO permanent-loss formula. The pressure recovery up to 6 D is drawn as a smooth curve. Beyond the cavitation point, where the throat reaches vapour pressure, the 1D model no longer applies and the flow would choke.',
+        'Tanks drain quasi-steadily (the tank area is much larger than the hole), with C_v = 0.98 and C_c = 0.62 for a sharp hole, and are integrated with RK4 (exact for one hole). Jets fly as projectiles without air drag. The siphon has entrance (K = 0.5) and two bend (K = 0.3) losses plus friction in a smooth tube, and fails when the crest reaches vapour pressure.',
+        'Viscous scenario: fully developed flow in a straight round pipe. Laminar friction is exact. Turbulent friction follows Colebrook, and the mean turbulent profile is a power law with n = 1/√f. Between Re 2300 and 4000, f is interpolated and the dye shows random puffs. The dye’s turbulent mixing is drawn with an illustrative random-walk model, not a turbulence simulation.',
+      ],
+      experiments: [
+        {
+          title: 'Fast Flow, Low Pressure',
+          prompt:
+            'In Venturi & Orifice Meters, start with the Venturi Meter preset and watch the piezometer at the throat. Switch to Ideal Bernoulli, then to Orifice Plate. Finally raise Q until the throat cavitates.',
+          takeaway:
+            'At 10 L/s in a 100 mm pipe, the 50 mm throat speeds the water from 1.27 to 5.09 m/s, and the throat column drops 1.24 m (12.1 kPa) in the ideal case. The real Venturi reads 12.5 kPa (C = 0.984) and loses only about 8 % of it for good. The orifice reads 33 kPa for the same flow (C = 0.606) but never recovers 73 % of it. Near 32 L/s the throat reaches vapour pressure and the water boils.',
+        },
+        {
+          title: 'Which Jet Goes Farthest?',
+          prompt:
+            'In Draining Tank & Siphon, run Three Jets (on the floor), then Three Jets on a Stand, and watch the landing marks. Then try Draining Through One Hole and watch the h(t) curve.',
+          takeaway:
+            'On the floor, the hole at half the water depth wins: range = 2√(z(h − z)), so 0.92, 1.10 and 0.92 m, with the top and bottom jets landing together. On a 0.8 m stand the lowest hole wins (1.89 m), because it is both fastest and highest above the ground. A 12 mm sharp hole empties a 0.5 m tank from 1 m in about 21 minutes, and the level falls more slowly as the head shrinks.',
+        },
+        {
+          title: 'Reynolds’ Dye Experiment',
+          prompt:
+            'In Viscous Pipe Flow, compare Reynolds: Laminar Dye with Reynolds: Turbulent Dye, then slide V slowly through Re = 2300–4000. Compare Glycerol in a Straw, the Garden Hose and the Air Duct on the Moody chart.',
+          takeaway:
+            'At Re ≈ 1250 the dye stays a thin straight thread and f = 64/Re. Past about 4000 it smears across the whole pipe within a few diameters: turbulence mixes far faster than molecular diffusion. Turbulent friction grows faster with speed: doubling V raises Δp by about 3.4× in the hose, against exactly 2× in laminar flow. Syrupy glycerol in a straw stays laminar (Re ≈ 0.3) and needs 63 kPa per metre to flow.',
         },
       ],
     },

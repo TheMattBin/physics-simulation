@@ -62,7 +62,8 @@ src/
     ├── electrostatics-poisson/ # Tier 2: 2D variable-ε Poisson SOR solver — equipotentials, dielectric capacitor, method of images & Faraday cage
     ├── ising-model/        # Tier 2: 2D Ising ferromagnet (Metropolis & Wolff MC) vs exact Onsager T_c, hysteresis & correlations
     ├── orbital-mechanics/  # Tier 1: Exact Kepler (universal-variable) orbits, Hohmann launch windows, CR3BP Lagrange points, Trojans & slingshot
-    └── geometric-optics/   # Tier 1: Exact 2D ray tracing (Snell + Fresnel + TIR, Sellmeier dispersion): lenses/mirrors, prisms, rainbows, fibres
+    ├── geometric-optics/   # Tier 1: Exact 2D ray tracing (Snell + Fresnel + TIR, Sellmeier dispersion): lenses/mirrors, prisms, rainbows, fibres
+    └── bernoulli-flow/     # Tier 1: 1D Bernoulli + Darcy/Colebrook meters (ISO 5167), Torricelli & siphon, Poiseuille/Moody pipe flow
 ```
 
 ## How to Add a New Simulation
