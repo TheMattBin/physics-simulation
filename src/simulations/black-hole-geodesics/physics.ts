@@ -225,14 +225,15 @@ export function stepTimelikeParticle(p: TimelikeParticle, dTau: number): void {
     });
 
     const rMid = 0.5 * (p.r + next[0]);
-    if (rMid > 1.0002) {
-      // Exact coordinate time increment outside horizon using RK4 midpoint/trapezoid
+    if (p.r > 1.0 && next[0] <= 1.0) {
+      // Crossing the horizon: the distant coordinate time t diverges (dt/dτ = Ẽ/(1 − 1/r) → ∞)
+      p.coordT = Number.POSITIVE_INFINITY;
+    } else if (rMid > 1.0002 && next[0] > 1.0) {
+      // Simpson's rule for the coordinate time increment while outside the horizon
       const dt1 = p.r > 1.0002 ? p.energy / (1 - 1 / p.r) : 0;
       const dt2 = next[0] > 1.0002 ? p.energy / (1 - 1 / next[0]) : dt1;
       const dtMid = p.energy / (1 - 1 / rMid);
       p.coordT += (h / 6) * (dt1 + 4 * dtMid + dt2);
-    } else if (p.r > 1.0 && next[0] <= 1.0) {
-      p.coordT = Number.POSITIVE_INFINITY;
     }
 
     p.r = next[0];
@@ -415,6 +416,8 @@ export function tracePhotonGeodesic(b: number, xStart = 15, rEscape = 17): Photo
  * offset β_src (in units of Einstein radius θ_E):
  *   β = θ − 1/θ  =>  θ_± = ½ (β ± √(β² + 4)),
  * with magnifications μ_± = (u² + 2) / (2 u √(u² + 4)) ± 1/2 where u = |β|/θ_E.
+ * A point source exactly on axis (u = 0) forms an Einstein ring with μ → ∞, so the
+ * magnifications are returned as Infinity there.
  */
 export interface LensedImages {
   thetaPlus: number; // Primary image position (in units of θ_E, same side as source)
@@ -430,13 +433,13 @@ export function solveEinsteinLens(uNormalized: number): LensedImages {
   const sign = uNormalized >= 0 ? 1 : -1;
   const thetaPlus = 0.5 * (u + root) * sign;
   const thetaMinus = 0.5 * (u - root) * sign;
-  if (u < 1e-4) {
+  if (u === 0) {
     return {
       thetaPlus: 1,
       thetaMinus: -1,
-      magPlus: 50,
-      magMinus: 50,
-      totalMag: 100,
+      magPlus: Number.POSITIVE_INFINITY,
+      magMinus: Number.POSITIVE_INFINITY,
+      totalMag: Number.POSITIVE_INFINITY,
     };
   }
   const base = (u * u + 2) / (2 * u * root);

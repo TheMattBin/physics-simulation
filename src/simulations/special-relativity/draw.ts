@@ -1,4 +1,5 @@
 import {
+  barnPoleTimeSpanM,
   classifyInterval,
   computeMuonTheory,
   dopplerFactor,
@@ -22,6 +23,7 @@ export interface MuonParticle {
   xFrac: number; // horizontal lane in [0.08, 0.92]
   properLifetimeUs: number; // sampled from Exp(1/τ₀)
   spawnedAtSimUs: number;
+  counted: boolean; // already tallied as a sea-level hit or an in-air decay
 }
 
 export interface SandboxState {
@@ -446,7 +448,8 @@ export function drawTwinsCanvas(
   ctx.fill();
 
   // Legend badge top-right of Minkowski plot
-  const dopApproach = st.leg === 'outbound' ? -Math.abs(st.beta) : Math.abs(st.beta);
+  // B moving toward +x is receding from Earth (including while braking at the star)
+  const dopApproach = -st.beta;
   const dop = st.leg === 'arrived' ? 1 : dopplerFactor(dopApproach);
   ctx.fillStyle = 'rgba(11, 16, 29, 0.88)';
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
@@ -592,7 +595,11 @@ export function drawBarnPoleCanvas(
   const plotW = Math.max(80, width - padL - padR);
   const plotH = Math.max(80, height - padT - padB);
 
-  const maxCoord = Math.max(16, Math.max(cfg.barnRestLengthM, cfg.poleRestLengthM) * 1.45);
+  const maxCoord = Math.max(
+    16,
+    Math.max(cfg.barnRestLengthM, cfg.poleRestLengthM) * 1.45,
+    barnPoleTimeSpanM(sol) + 1,
+  );
   const ox = padL + plotW * 0.5;
   const oy = padT + plotH * 0.5;
   const scale = Math.min(plotW, plotH) / (2 * maxCoord);

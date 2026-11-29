@@ -1432,7 +1432,7 @@ export const SIMULATIONS: SimulationEntry[] = [
           prompt:
             'Switch to Horizon Plunge (r₀ = 7 r_s) and watch Astronaut Clock r(τ) in green against Distant Observer Clock r(t) in coral, along with Beacon f_∞ / f_emit.',
           takeaway:
-            'The astronaut crosses r = 1 r_s uneventfully and hits the central singularity in finite proper time τ = (π/2)r₀^(3/2) ≈ 29.1 r_s/c (~1.4 ms for a 10 M☉ black hole!). Yet to a distant observer, outgoing photons struggle out of the gravity well: r(t) freezes asymptotically at r_s and f_∞/f_emit redshifts smoothly to zero.',
+            'The astronaut crosses r = 1 r_s uneventfully and hits the central singularity in finite proper time τ = (π/2)r₀^(3/2) ≈ 29.1 r_s/c (~2.9 ms for a 10 M☉ black hole!). Yet to a distant observer, outgoing photons struggle out of the gravity well: r(t) freezes asymptotically at r_s and f_∞/f_emit redshifts smoothly to zero.',
         },
         {
           title: 'Skimming the Photon Sphere & Forming an Einstein Ring',
