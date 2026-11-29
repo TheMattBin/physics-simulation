@@ -20,6 +20,7 @@ import { SpecialRelativityLab } from './special-relativity';
 import { BlackHoleGeodesicsLab } from './black-hole-geodesics';
 import { FaradayRlcLab } from './faraday-rlc';
 import { ElectrostaticsPoissonLab } from './electrostatics-poisson';
+import { IsingModelLab } from './ising-model';
 
 export const SIMULATIONS: SimulationEntry[] = [
   {
@@ -1600,6 +1601,85 @@ export const SIMULATIONS: SimulationEntry[] = [
             'In Faraday Cage & Rod, drag the external charge around the Closed Faraday Cage, switch to Slotted Cage, and finally select Sharp Lightning Rod vs. Smooth Dome.',
           takeaway:
             'Inside the closed grounded ring, induced outer charge cancels the external field completely (0.00% penetration!). Cutting a slot lets fringing lines bulge ~25% into the cavity, while the sharp lightning-rod apex crowds equipotentials to more than double the surface field of the smooth dome.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'ising-model',
+    title: '2D Ising Ferromagnet: Curie Phase Transition & Criticality',
+    subtitle:
+      'Metropolis vs. Wolff cluster Monte Carlo on a 128×128 lattice: Onsager’s exact T_c, fractal domains, and hysteresis.',
+    domain: 'stat-mech',
+    level: 'University',
+    status: 'ready',
+    phase: 'Phase 11',
+    tags: ['Phase Transition', 'Monte Carlo', 'Onsager Solution', 'Hysteresis'],
+    equationPreview:
+      'H = -J\\sum_{\\langle i,j\\rangle} s_i s_j - h\\sum_i s_i, \\qquad T_c = \\frac{2J}{k_B\\ln(1+\\sqrt{2})}',
+    summary:
+      'Compare single-spin Metropolis and Wolff cluster Monte Carlo against Onsager’s exact 2D critical temperature, spontaneous magnetization, and internal energy, trace ferromagnetic hysteresis loops, and measure critical power-law spin correlations.',
+    component: IsingModelLab,
+    theory: {
+      overview:
+        'The 2D Ising model is the cornerstone of statistical mechanics and universal critical phenomena: nearest-neighbor spins s_i ∈ {−1, +1} compete between exchange alignment (−J s_i s_j) and thermal entropy (k_B T). Below Onsager’s exact Curie temperature k_B T_c / J = 2 / ln(1 + √2) ≈ 2.269, Z₂ spin-flip symmetry breaks spontaneously into ordered magnetic domains; right at T_c, correlation length diverges, fractal clusters span every length scale, and correlations decay algebraically as r^(−1/4).',
+      equations: [
+        {
+          label: 'Ising Hamiltonian & Boltzmann Weight',
+          latex:
+            'H = -J\\sum_{\\langle i,j\\rangle} s_i s_j - h\\sum_{i=1}^N s_i, \\qquad P(\\{s\\}) = \\frac{e^{-H / k_B T}}{Z}',
+          explanation:
+            'J > 0 favors ferromagnetic alignment; J < 0 favors an antiferromagnetic Néel checkerboard; external field h tilts the energy landscape toward sign(h).',
+        },
+        {
+          label: 'Onsager Critical Point & Yang Magnetization',
+          latex:
+            '\\frac{k_B T_c}{|J|} = \\frac{2}{\\ln(1 + \\sqrt{2})} \\approx 2.269, \\qquad m_0(T) = \\left[1 - \\sinh^{-4}\\!\\left(\\frac{2|J|}{k_B T}\\right)\\right]^{1/8}',
+          explanation:
+            'Exact spontaneous magnetization for T < T_c at h = 0 (critical exponent β = 1/8, much steeper than mean-field β = 1/2!).',
+        },
+        {
+          label: 'Metropolis vs. Wolff Cluster Acceptance',
+          latex:
+            'P_{\\text{Met}}(\\Delta E) = \\min\\!\\left(1, e^{-\\Delta E / k_B T}\\right), \\qquad p_{\\text{Wolff}} = 1 - e^{-2|J| / k_B T}',
+          explanation:
+            'Single-spin flips suffer critical slowing down near T_c (τ ∝ ξ^2.17), whereas Wolff grows and flips whole correlated clusters of size |C| with bond probability 1 − e^(−2β|J|).',
+        },
+        {
+          label: 'Critical Spin–Spin Correlation Decay',
+          latex:
+            'G(r) = \\langle s_{\\mathbf{0}}\\,s_{\\mathbf{r}}\\rangle \\sim \\begin{cases} m_0^2 + c\\,e^{-r/\\xi}, & T \\neq T_c \\\\ r^{-\\eta}\\;(\\eta = 1/4), & T = T_c \\end{cases}',
+          explanation:
+            'Away from T_c, fluctuations decay exponentially over correlation length ξ; right at T_c, ξ → ∞ leaves scale-invariant power-law correlations r^(−1/4).',
+        },
+      ],
+      assumptions: [
+        'Simulates an L × L = 128 × 128 periodic torus (N = 16,384 spins) in dimensionless units |J| = 1, k_B = 1 using two-sublattice checkerboard Metropolis or true O(N)-per-sweep Wolff cluster updates. At h = 0, exact Z₂ spin-flip symmetry locks the majority order sign ≥ 0 after Wolff sweeps so percolating flips never strobe the display.',
+        'Because L = 128 is finite, spontaneous magnetization at T = T_c does not vanish sharply to zero—on a periodic square torus it exhibits exact finite-size scaling ⟨|m|⟩_{T_c}(L) ≈ 1.017 L^(−1/8) ≈ 0.55, while internal energy u(T_c) already matches Onsager’s −√2 ≈ −1.414 within ~0.5%.',
+        'Magnetic Hysteresis deliberately uses local Metropolis single-spin updates so metastable superheated states, droplet nucleation, and coercive fields emerge physically (non-local cluster flips bypass kinetic barriers).',
+        'Specific heat c_V(T) on the reference curve is evaluated from Onsager’s exact elliptic-integral energy u(T) and rounded over the Ferdinand–Fisher finite-size window |T − T_c|/T_c ~ 0.45/L (peaking at 2.49 k_B for L = 128).',
+      ],
+      experiments: [
+        {
+          title: 'Critical Opalescence & Beating Critical Slowing Down',
+          prompt:
+            'Click "Critical T_c (2.269)" in Curie Phase Transition and compare Wolff Cluster against Metropolis Spin. Then step through T = 1.45, 1.80, 2.10, 2.60, and 3.40 clicking "Record (T, ⟨|m|⟩) Point".',
+          takeaway:
+            'At T_c = 2.269, islands within islands appear at every scale! Under Metropolis, big domains barely creep (critical slowing down), whereas Wolff flips whole fractal clusters (tinted violet) in one step. Recorded ⟨|m|⟩ and ⟨u⟩ points track Yang and Onsager’s exact curves across the transition, with finite-size rounding ⟨|m|⟩ ≈ 0.55 right at T_c.',
+        },
+        {
+          title: 'Ferromagnetic Hysteresis Below vs. Above T_c',
+          prompt:
+            'Switch to Magnetic Hysteresis (T = 1.65 < T_c) and watch a full m(h) loop form as external field h cycles. Then drag Temperature above 2.60 (> T_c) and click Clear Loop.',
+          takeaway:
+            'Below T_c, an all-down magnet resists a rising +h field until supercritical +1 droplets nucleate and trigger an avalanche—producing remanent magnetization m(0) ≠ 0 and coercive field h_c > 0. Above T_c, thermal agitation destroys domain wall tension, collapsing the loop into a reversible single-valued paramagnetic curve!',
+        },
+        {
+          title: 'Domain Coarsening & Power-Law Correlations',
+          prompt:
+            'In Correlations & Quench, click "Quench T = ∞ → 1.35" and watch Domain Scale ξ_dom and G(r) grow, then click "Equilibrate at T_c". You can also paint a −1 droplet inside an ordered +1 sea!',
+          takeaway:
+            'Quenching from disorder below T_c forms a labyrinth of domains whose curved walls straighten by surface tension (ξ_dom grows with time and G(r) plateaus toward m₀²). At T_c, the time-averaged cyan G(r) follows the dashed r^(−1/4) power law at short range (within ~3% out to r ≈ 4), then bends above it (+10% by r = 16) because correlations wrap around the periodic 128-site lattice.',
         },
       ],
     },
