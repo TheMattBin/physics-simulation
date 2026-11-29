@@ -24,6 +24,7 @@ import { IsingModelLab } from './ising-model';
 import { OrbitalMechanicsLab } from './orbital-mechanics';
 import { GeometricOpticsLab } from './geometric-optics';
 import { BernoulliFlowLab } from './bernoulli-flow';
+import { CoupledOscillatorsLab } from './coupled-oscillators';
 
 export const SIMULATIONS: SimulationEntry[] = [
   {
@@ -1920,6 +1921,84 @@ export const SIMULATIONS: SimulationEntry[] = [
             'In Viscous Pipe Flow, compare Reynolds: Laminar Dye with Reynolds: Turbulent Dye, then slide V slowly through Re = 2300–4000. Compare Glycerol in a Straw, the Garden Hose and the Air Duct on the Moody chart.',
           takeaway:
             'At Re ≈ 1250 the dye stays a thin straight thread and f = 64/Re. Past about 4000 it smears across the whole pipe within a few diameters: turbulence mixes far faster than molecular diffusion. Turbulent friction grows faster with speed: doubling V raises Δp by about 3.4× in the hose, against exactly 2× in laminar flow. Syrupy glycerol in a straw stays laminar (Re ≈ 0.3) and needs 63 kPa per metre to flow.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'coupled-oscillators',
+    title: 'Coupled Oscillators, Resonance & Tuned Mass Dampers',
+    subtitle:
+      'Normal modes and beats in spring-coupled pendulums, resonance curves and phase lag of a driven damped oscillator, and the tuned mass damper that tames swaying buildings and bridges.',
+    domain: 'mechanical',
+    level: 'HS / University',
+    status: 'ready',
+    phase: 'Phase 13',
+    tags: ['Normal Modes', 'Beats', 'Resonance & Q', 'Tuned Mass Damper'],
+    equationPreview: 'x(t) = \\frac{a}{\\sqrt{(1 - r^2)^2 + (2\\zeta r)^2}}\\cos(\\omega t - \\delta)',
+    summary:
+      'Pull one pendulum and watch its energy wander to its neighbour and back, excite pure normal modes, sweep a motor through resonance and watch the phase flip, then fit a tuned mass damper to a skyscraper or footbridge and compare it with an identical structure without one.',
+    component: CoupledOscillatorsLab,
+    theory: {
+      overview:
+        'Anything with mass and springiness oscillates, and when oscillators are connected they share energy. A system of coupled oscillators has special patterns of motion, its normal modes, in which every part moves at one frequency. Any other motion is a mixture of modes, and when two modes have nearly equal frequencies their mixture shows beats: energy flows back and forth between the parts. Driving an oscillator near its natural frequency makes the response grow until damping limits it; how sharp that resonance is, is measured by the quality factor Q. Engineers use this physics to protect structures: a tuned mass damper is a small extra oscillator, tuned close to the structure’s own frequency, that swings against the structure and soaks up the energy that would otherwise build up.',
+      equations: [
+        {
+          label: 'Normal Modes of Coupled Pendulums',
+          latex:
+            '\\begin{gathered} \\ddot{x}_j = -\\frac{g}{L}x_j + \\frac{k_c}{m}(x_{j+1} - 2x_j + x_{j-1}) \\\\ \\omega_n^2 = \\frac{g}{L} + \\frac{4k_c}{m}\\sin^2\\frac{n\\pi}{2N}, \\qquad \\phi_n(j) \\propto \\cos\\frac{n\\pi(j + \\tfrac12)}{N} \\end{gathered}',
+          explanation:
+            'In the lowest mode all pendulums swing together and the springs never stretch, so it has the plain pendulum frequency √(g/L). Higher modes stretch the springs more and are faster. The lab projects the motion onto these modes and evolves each one exactly, so the energy in each mode never changes when there is no damping.',
+        },
+        {
+          label: 'Beats: Energy Exchange',
+          latex:
+            '\\begin{gathered} x_{1,2} = \\tfrac{a}{2}\\left(\\cos\\omega_1 t \\pm \\cos\\omega_2 t\\right) \\\\ x_1 = a\\cos\\tfrac{\\omega_2 - \\omega_1}{2}t\\,\\cos\\tfrac{\\omega_1 + \\omega_2}{2}t, \\qquad T_{\\text{swap}} = \\frac{1}{2(f_2 - f_1)} \\end{gathered}',
+          explanation:
+            'Pulling one of two pendulums starts both modes equally. They drift out of step, so the first pendulum’s swing dies away while the second one’s grows, and then the other way round. Weak coupling means close frequencies and slow exchange.',
+        },
+        {
+          label: 'Driven Damped Oscillator',
+          latex:
+            '\\begin{gathered} \\ddot x + 2\\zeta\\omega_0\\dot x + \\omega_0^2 x = a\\,\\omega_0^2\\cos\\omega t \\\\ \\frac{X}{a} = \\frac{1}{\\sqrt{(1 - r^2)^2 + (2\\zeta r)^2}}, \\quad \\tan\\delta = \\frac{2\\zeta r}{1 - r^2}, \\quad Q = \\frac{1}{2\\zeta} \\end{gathered}',
+          explanation:
+            'With r = ω/ω₀: far below resonance the mass follows the drive (δ ≈ 0°); far above it barely moves and swings opposite the drive (δ ≈ 180°). At resonance δ = 90° and the amplitude is Q times the drive. The half-power bandwidth is f₀/Q, and after a change it takes about Q/π cycles for the response to settle.',
+        },
+        {
+          label: 'Tuned Mass Damper (Den Hartog)',
+          latex:
+            '\\begin{gathered} \\mu = \\frac{m}{M}, \\qquad \\frac{f_d}{f_s} = \\frac{1}{1 + \\mu}, \\qquad \\zeta_d = \\sqrt{\\frac{3\\mu}{8(1 + \\mu)^3}} \\\\ \\left.\\frac{X}{X_{\\text{st}}}\\right|_{\\max} \\approx \\sqrt{1 + \\frac{2}{\\mu}} \\end{gathered}',
+          explanation:
+            'A damper only a few percent of the structure’s mass splits the single resonance into two much lower peaks. Den Hartog’s rules choose the tuning and damping that make the two peaks equal. The price is the damper’s own large stroke, and a mistuned damper helps far less.',
+        },
+      ],
+      assumptions: [
+        'Pendulums swing through small angles (sin θ ≈ θ), and the coupling springs act along the line of the bobs. The chain has free ends and identical pendulums. Damping acts on each bob alike (rate γ), which keeps the normal modes uncoupled. The motion is computed exactly from the modal solution: total energy drifts only by round-off (~10⁻¹²).',
+        'The driven oscillator is pushed through its spring by a crank (x″ + 2ζω₀x′ + ω₀²x = aω₀² cos φ). Each step uses the exact solution, steady state plus an exactly decaying transient, re-anchored whenever the drive frequency changes, so a slow sweep has no integration error.',
+        'Each structure is modelled by its first vibration mode as a single mass M, spring and damper (ζ_s). The shape drawn on the towers is only illustrative. The tuned mass damper is a second mass on a spring and dashpot. Its damping makes the modes non-classical, so this system is integrated with RK4 (≥ 120 steps per period; energy error ~10⁻⁸ over 250 periods without damping). Its frequency-response curves are exact complex-algebra results, and the RK4 steady state matches them to 10⁻⁵.',
+        'Loads are idealised: a steady sinusoidal force (wind vortex shedding, footfalls), a slow sweep, or an instantaneous gust (a velocity kick). Sizes are illustrative, with the force amplitude set by the static deflection it would cause. Real dampers also have to limit their stroke, and real buildings have several modes.',
+      ],
+      experiments: [
+        {
+          title: 'Beats Between Two Pendulums',
+          prompt:
+            'In Coupled Pendulums, start with two pendulums and Pull Pendulum 1. Watch the energy plot, then try Mode 1 and Mode 2. Increase the coupling spring, and finally try 6 or 8 pendulums.',
+          takeaway:
+            'With L = 0.8 m and k_c/m = 0.7 s⁻² the modes are 0.557 Hz (in step) and 0.588 Hz (opposite), so the energy swaps completely about every 16 s. Starting in a pure mode, nothing is exchanged: each mode keeps its energy forever. Stronger coupling spreads the frequencies apart and speeds up the exchange. With 8 pendulums the modes fill a band from 0.557 to 0.615 Hz and a single pull spreads along the chain like a wave.',
+        },
+        {
+          title: 'Resonance & the Phase Flip',
+          prompt:
+            'In Driven Resonance, set the drive well below f₀, then press Drive at f₀ and wait, then drive at 2f₀. Watch the phasors and δ. Finally run the Slow Sweep with ζ = 0.05 and again with a much smaller ζ.',
+          takeaway:
+            'At f = 0.5 f₀ the mass follows the motor (gain 1.33, δ = 3.8°). At f₀ the amplitude builds over several cycles to Q = 10 times the drive, with the mass a quarter-cycle behind (δ = 90°). At 2 f₀ it moves only a third as much and opposite the drive (δ = 176°). Lighter damping gives a taller, narrower peak, and a sweep can pass through it before the amplitude has time to build up.',
+        },
+        {
+          title: 'Taming a Swaying Tower',
+          prompt:
+            'In Tuned Mass Damper, run the Tall Building at resonance and compare the two towers. Lock the damper, then try Mistuned Damper and Frequency Sweep. Change μ and press Apply Den Hartog Optimum.',
+          takeaway:
+            'A damper with 1 % of the modal mass, tuned to f_d/f_s = 0.990 with ζ_d = 6.0 %, cuts the peak amplification from 50 to 11.6. At resonance the sway drops from 200 mm to about 39 mm, while the damper itself swings about 0.3 m. Locked, it is just extra mass. Tuned 12 % too high, it leaves a peak of 32. Doubling μ lowers the peaks further, close to Den Hartog’s √(1 + 2/μ).',
         },
       ],
     },
