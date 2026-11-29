@@ -181,9 +181,9 @@ export function criticalAngle(n1: number, n2: number): number | null {
   return n1 > n2 ? Math.asin(n2 / n1) : null;
 }
 
-/** Brewster angle (rad): p-polarized light is not reflected at all. */
-export function brewsterAngle(n1: number, n2: number): number {
-  return Math.atan2(n2, n1);
+/** Brewster angle (rad): p-polarized light is not reflected at all, or null when n₁ = n₂. */
+export function brewsterAngle(n1: number, n2: number): number | null {
+  return Math.abs(n1 - n2) < 1e-9 ? null : Math.atan2(n2, n1);
 }
 
 export interface InterfaceResult {
@@ -670,10 +670,10 @@ const CENTRE_THICKNESS_NEG = 0.35; // cm, diverging lenses
 
 /**
  * Largest clear half-aperture for an equi-convex/concave lens of radius R: marginal rays of a
- * collimated beam start to suffer TIR at the second surface near h/R ≈ 0.60 (BK7).
+ * collimated beam start to suffer TIR at the second surface near h/R ≈ 0.50 (BK7 F-line).
  */
 export function maxLensHalfAperture(R: number): number {
-  return 0.55 * R;
+  return 0.48 * R;
 }
 
 /** Mirrors only need the surface to stay single-valued. */
@@ -814,7 +814,14 @@ export function realMirrorSurfaces(m: MirrorDesign): Surface[] {
       nOut: 1,
     });
   }
-  surf.push(...mountSurfaces(m.xv, m.h));
+  const xRim = mirrorSurfaceX(m, m.h);
+  const xLo = Math.min(xRim, m.xv);
+  const xHi = Math.max(xRim, m.xv);
+  if (xHi - xLo > 1e-12) {
+    surf.push({ shape: { type: 'segment', ax: xLo, ay: m.h, bx: xHi, by: m.h, nx: 0, ny: 1 }, behavior: 'absorb', nIn: 1, nOut: 1 });
+    surf.push({ shape: { type: 'segment', ax: xLo, ay: -m.h, bx: xHi, by: -m.h, nx: 0, ny: -1 }, behavior: 'absorb', nIn: 1, nOut: 1 });
+  }
+  surf.push(...mountSurfaces(xRim, m.h));
   return surf;
 }
 
@@ -838,9 +845,9 @@ export function thinMap(c: Conjugate, xL: number, f: number, mirror: boolean): C
   const inv = 1 / f - 1 / dObj;
   if (Math.abs(inv) < 1e-12) {
     // Object in the focal plane → parallel output along the chief ray
-    const len = Math.hypot(dObj, -c.y);
-    const ux = mirror ? -dObj / len : dObj / len;
-    return { inf: true, ux, uy: -c.y / len };
+    const slope = -c.y / dObj;
+    const len = Math.hypot(1, slope);
+    return { inf: true, ux: (mirror ? -1 : 1) / len, uy: slope / len };
   }
   const dImg = 1 / inv;
   const m = -dImg / dObj;
@@ -887,6 +894,36 @@ export function lensElements(p: LensParams): ElementInfo[] {
   return els;
 }
 
+function lensHalfExtent(d: RealLensDesign): number {
+  return d.converging ? d.t / 2 : d.t / 2 + d.sag;
+}
+
+/** Minimum safe object distance (cm) so the object clears thick lenses and curved mirrors. */
+export function minObjectDistance(p: LensParams): number {
+  if (p.model === 'ideal') return 1;
+  const e0 = lensElements(p)[0];
+  let front = 0;
+  if (e0.lens) front = lensHalfExtent(e0.lens);
+  else if (e0.mirror && e0.mirror.fD > 0) front = Math.abs(mirrorSurfaceX(e0.mirror, e0.mirror.h) - e0.mirror.xv);
+  return Math.max(1, front + 0.5);
+}
+
+/** Minimum safe centre-to-centre separation (cm) for a two-lens system. */
+export function minLensSeparation(p: LensParams): number {
+  if (p.element !== 'two-lens' || p.model === 'ideal') return 4;
+  const hWanted = p.aperture / 2;
+  const d1 = designRealLens(0, signedF1(p), hWanted);
+  const d2 = designRealLens(0, p.f2, hWanted);
+  return Math.max(4, lensHalfExtent(d1) + lensHalfExtent(d2) + 0.5);
+}
+
+/** Expected surface-interaction count for a ray cleanly traversing all elements once. */
+export function expectedElementEvents(els: readonly ElementInfo[]): number {
+  let n = 0;
+  for (const e of els) n += e.kind === 'real-lens' ? 2 : 1;
+  return n;
+}
+
 export function lensSource(p: LensParams): Conjugate {
   const lay = lensLayout(p);
   if (p.source === 'beam') {
@@ -902,7 +939,7 @@ export function conjugateChain(p: LensParams, els: ElementInfo[], lambda: number
   const out: Conjugate[] = [];
   for (const e of els) {
     const isMir = e.kind === 'ideal-mirror' || e.kind === 'real-mirror';
-    const f = isMir ? e.fD : p.model === 'ideal' ? thinLensFocal(e.fD, lambda) : e.fD;
+    const f = isMir ? e.fD : e.lens ? realLensFocal(e.lens, lambda) : thinLensFocal(e.fD, lambda);
     c = thinMap(c, e.x, f, isMir);
     out.push(c);
   }
@@ -1036,14 +1073,14 @@ export interface FocusResult {
  * Circle of least confusion along x: final ray segments are lines yᵢ(x) = aᵢ + bᵢx, and
  * Var[y(x)] = Var a + 2x Cov(a, b) + x² Var b is minimized in closed form.
  */
-export function bestFocus(rays: RayPath[], minEvents: number): FocusResult | null {
+export function bestFocus(rays: RayPath[], expectedEvents: number, expectedDirX = 1): FocusResult | null {
   const A: number[] = [];
   const Bs: number[] = [];
   const startX: number[] = [];
   const dirX: number[] = [];
   for (const r of rays) {
-    if (r.end !== 'escaped' || r.events < minEvents) continue;
-    if (Math.abs(r.dirX) < 1e-9) continue;
+    if (r.end !== 'escaped' || r.events !== expectedEvents) continue;
+    if (r.dirX * expectedDirX <= 0 || Math.abs(r.dirX) < 1e-9) continue;
     const k = r.pts.length / 2 - 2; // start of the final segment
     const px = r.pts[2 * k];
     const py = r.pts[2 * k + 1];
@@ -1091,8 +1128,13 @@ export function bestFocus(rays: RayPath[], minEvents: number): FocusResult | nul
  * Where each ray of an incoming parallel beam crosses the chief (central) ray — the
  * longitudinal aberration curve. Returns the crossing x for each entry height.
  */
-export function axisCrossings(fan: FanRay[]): { h: number; x: number }[] {
-  const ok = fan.filter((r) => r.path.end === 'escaped' && r.path.events > 0);
+export function axisCrossings(fan: FanRay[], expectedEvents: number, expectedDirX = 1): { h: number; x: number }[] {
+  const ok = fan.filter(
+    (r) =>
+      r.path.end === 'escaped' &&
+      r.path.events === expectedEvents &&
+      r.path.dirX * expectedDirX > 0,
+  );
   if (ok.length < 3) return [];
   const chief = ok.reduce((a, b) => (Math.abs(b.h) < Math.abs(a.h) ? b : a));
   const cp = chief.path;
@@ -1590,6 +1632,8 @@ const ANALYSIS_RAYS = 61;
 export function analyzeLens(p: LensParams, white: boolean): LensAnalysis {
   const layout = lensLayout(p);
   const elements = lensElements(p);
+  const expectedEvents = expectedElementEvents(elements);
+  const expectedDirX = isMirror(p.element) ? -1 : 1;
   const wavelengths = white ? [LINE_C, LINE_D, LINE_F] : [LINE_D];
   const fans: LensAnalysis['fans'] = [];
   const focus: LensAnalysis['focus'] = [];
@@ -1599,8 +1643,8 @@ export function analyzeLens(p: LensParams, white: boolean): LensAnalysis {
     const surf = lensSurfaces(p, elements, lam);
     fans.push({ lambda: lam, rays: traceFan(p, elements, surf, lam, DISPLAY_RAYS) });
     const dense = traceFan(p, elements, surf, lam, ANALYSIS_RAYS);
-    focus.push({ lambda: lam, result: bestFocus(dense.map((r) => r.path), elements.length) });
-    if (p.source === 'beam') crossings.push({ lambda: lam, pts: axisCrossings(dense) });
+    focus.push({ lambda: lam, result: bestFocus(dense.map((r) => r.path), expectedEvents, expectedDirX) });
+    if (p.source === 'beam') crossings.push({ lambda: lam, pts: axisCrossings(dense, expectedEvents, expectedDirX) });
     if (lam === LINE_D) principal = tracePrincipal(p, elements, surf, lam);
   }
   // Thin-lens prediction: design focal lengths at the d-line, distances from the lens centre
@@ -1632,7 +1676,7 @@ export function imageCurve(p: LensParams, samples = 90): { thin: CurvePoint[]; t
   const thin: CurvePoint[] = [];
   const traced: CurvePoint[] = [];
   const elements = lensElements(p);
-  const dMin = 1;
+  const dMin = minObjectDistance(p);
   for (let i = 0; i <= samples; i++) {
     const d = dMin + ((layout.objMax - dMin) * i) / samples;
     const q: LensParams = { ...p, source: 'object', objectDist: d };
@@ -1640,13 +1684,15 @@ export function imageCurve(p: LensParams, samples = 90): { thin: CurvePoint[]; t
     thin.push({ x: d, y: imageDistance(q, layout, chain[chain.length - 1]) });
   }
   if (p.model !== 'ideal') {
+    const expectedEvents = expectedElementEvents(elements);
+    const expectedDirX = isMirror(p.element) ? -1 : 1;
     const n = 36;
     for (let i = 0; i <= n; i++) {
       const d = dMin + ((layout.objMax - dMin) * i) / n;
       const q: LensParams = { ...p, source: 'object', objectDist: d };
       const surf = lensSurfaces(q, elements, LINE_D);
       const fan = traceFan(q, elements, surf, LINE_D, 31);
-      const bf = bestFocus(fan.map((r) => r.path), elements.length);
+      const bf = bestFocus(fan.map((r) => r.path), expectedEvents, expectedDirX);
       if (bf && !bf.atInfinity) traced.push({ x: d, y: imageDistance(q, layout, { inf: false, x: bf.x, y: bf.y }) });
     }
   }

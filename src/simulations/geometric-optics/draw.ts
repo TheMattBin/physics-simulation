@@ -7,6 +7,8 @@ import {
   acceptanceAngle,
   bendGeometry,
   claddingIndex,
+  expectedElementEvents,
+  imageDistance,
   isMirror,
   mirrorSurfaceX,
   pointAtOpl,
@@ -238,7 +240,7 @@ export function lensView(width: number, height: number, b: Bounds): View {
   return fitView(0, 0, width, height, b);
 }
 
-function drawElement(ctx: CanvasRenderingContext2D, v: View, e: ElementInfo, showExtension: boolean) {
+function drawElement(ctx: CanvasRenderingContext2D, v: View, e: ElementInfo, showExtension: boolean, height: number) {
   const s = v.scale;
   if (e.kind === 'ideal-lens') {
     const X = v.toX(e.x);
@@ -250,7 +252,7 @@ function drawElement(ctx: CanvasRenderingContext2D, v: View, e: ElementInfo, sho
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(X, 0);
-      ctx.lineTo(X, 10000);
+      ctx.lineTo(X, height);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -372,7 +374,7 @@ function drawElement(ctx: CanvasRenderingContext2D, v: View, e: ElementInfo, sho
       ctx.setLineDash([3, 5]);
       ctx.beginPath();
       ctx.moveTo(X, 0);
-      ctx.lineTo(X, 10000);
+      ctx.lineTo(X, height);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -474,12 +476,14 @@ export function drawLensScene(ctx: CanvasRenderingContext2D, width: number, heig
     const yy = r.path.pts[3];
     return Math.abs(yy) > an.elements[0].h;
   });
-  an.elements.forEach((e) => drawElement(ctx, v, e, usesExtension));
+  an.elements.forEach((e) => drawElement(ctx, v, e, usesExtension, height));
   focalMarks(ctx, v, an);
 
   const finalPred = an.predicted[an.predicted.length - 1];
   const dFocus = an.focus.find((f) => f.lambda === LINE_D)?.result ?? null;
-  const virtualFinal = dFocus ? dFocus.virtual : false;
+  const predVirtual = !finalPred.inf && imageDistance(p, an.layout, finalPred) < 0;
+  const expEv = expectedElementEvents(an.elements);
+  const expDirX = isMirror(p.element) ? -1 : 1;
 
   // Ray fans
   ctx.save();
@@ -497,7 +501,9 @@ export function drawLensScene(ctx: CanvasRenderingContext2D, width: number, heig
     const fan = an.fans.find((f) => f.lambda === LINE_D);
     if (fan) {
       fan.rays.forEach((r, i) => {
-        if (i % 4 === 0 && r.path.end === 'escaped') backExtension(ctx, v, r.path, dFocus.x, 'rgba(253, 230, 138, 0.35)');
+        if (i % 4 === 0 && r.path.end === 'escaped' && r.path.events === expEv && r.path.dirX * expDirX > 0) {
+          backExtension(ctx, v, r.path, dFocus.x, 'rgba(253, 230, 138, 0.35)');
+        }
       });
     }
   }
@@ -540,8 +546,16 @@ export function drawLensScene(ctx: CanvasRenderingContext2D, width: number, heig
     for (const pr of an.principal) {
       const c = colors[pr.id];
       strokePath(ctx, v, pr.path, (a) => hex(c, 0.95 * a), 1.8);
-      const tgt = virtualFinal && dFocus ? dFocus.x : null;
-      if (tgt !== null && an.elements.length === 1) backExtension(ctx, v, pr.path, tgt, hex(c, 0.6));
+      const tgt = dFocus && dFocus.virtual && !dFocus.atInfinity ? dFocus.x : null;
+      if (
+        tgt !== null &&
+        an.elements.length === 1 &&
+        pr.path.end === 'escaped' &&
+        pr.path.events === expEv &&
+        pr.path.dirX * expDirX > 0
+      ) {
+        backExtension(ctx, v, pr.path, tgt, hex(c, 0.6));
+      }
     }
   }
 
@@ -566,7 +580,7 @@ export function drawLensScene(ctx: CanvasRenderingContext2D, width: number, heig
     const midVirtual = !mid.inf && mid.x < an.layout.x1;
     imageArrow(ctx, v, mid, midVirtual, 'rgba(244, 114, 182, 0.55)', 'intermediate', b);
   }
-  imageArrow(ctx, v, finalPred, virtualFinal, OCOLORS.image, p.source === 'beam' ? 'focus' : 'image', b);
+  imageArrow(ctx, v, finalPred, predVirtual, OCOLORS.image, p.source === 'beam' ? 'focus' : 'image', b);
 
   // Traced best-focus marker(s)
   for (const f of an.focus) {
@@ -817,7 +831,7 @@ export function drawInterfaceScene(ctx: CanvasRenderingContext2D, width: number,
     const tt = (inp.thetaTDeg * Math.PI) / 180;
     angleArc(ctx, cx, cy, 60, Math.PI / 2 - tt, Math.PI / 2, '#7dd3fc', `θ₂ ${Math.abs(inp.thetaTDeg).toFixed(1)}°`);
     // Brewster: reflected ⟂ refracted
-    if (Math.abs(Math.abs(inp.thetaDeg) + Math.abs(inp.thetaTDeg) - 90) < 0.75) {
+    if (Math.abs(inp.n1 - inp.n2) >= 1e-9 && Math.abs(Math.abs(inp.thetaDeg) + Math.abs(inp.thetaTDeg) - 90) < 0.75) {
       label(ctx, 'reflected ⟂ refracted: Brewster angle', rx - 6, ry - 16, '#34d399', 'right', `11px ${FONT_SANS}`);
     }
   }

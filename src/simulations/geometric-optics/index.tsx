@@ -31,12 +31,15 @@ import {
   claddingIndex,
   criticalAngle,
   descartesDeviation,
+  expectedElementEvents,
   flatInterface,
   fresnel,
   imageCurve,
   imageDistance,
   isMirror,
   lensLayout,
+  minLensSeparation,
+  minObjectDistance,
   modalDispersion,
   prismGeometry,
   prismIncoming,
@@ -61,6 +64,7 @@ type Scenario = 'lenses' | 'refraction' | 'fiber';
 type RefractMode = 'interface' | 'prism' | 'drop';
 
 const DEG = Math.PI / 180;
+const stepCeil = (v: number) => Math.ceil(v * 2 - 1e-9) / 2;
 
 /** Optical path advanced per second of animation in each scene (sets how fast crests move). */
 const LIGHT_SPEED = { lenses: 7, interface: 55, prism: 2.4, drop: 0.32, fiber: 13 };
@@ -94,7 +98,7 @@ const LENS_PRESETS: { id: string; label: string; p: Partial<LensParams> }[] = [
   { id: 'shaving', label: 'Shaving Mirror', p: { element: 'concave', f: 30, objectDist: 12, objectHeight: 4, aperture: 12, source: 'object' } },
   { id: 'security', label: 'Security Mirror', p: { element: 'convex', f: 16, objectDist: 40, objectHeight: 8, aperture: 12, source: 'object' } },
   { id: 'telescope', label: 'Telescope (afocal)', p: { element: 'two-lens', f: 30, f2: 6, separation: 36, source: 'beam', beamAngleDeg: 2 } },
-  { id: 'microscope', label: 'Microscope', p: { element: 'two-lens', f: 4, f2: 8, separation: 26, objectDist: 5, objectHeight: 0.8, source: 'object' } },
+  { id: 'microscope', label: 'Microscope', p: { element: 'two-lens', f: 4, f2: 8, separation: 26, aperture: 8, objectDist: 5, objectHeight: 0.5, source: 'object' } },
 ];
 
 const INTERFACE_MEDIA: MaterialId[] = ['air', 'water', 'pmma', 'bk7', 'sf11', 'diamond'];
@@ -353,8 +357,9 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
     setLens((prev) => {
       const next = { ...prev, ...patch };
       if (next.model === 'parabolic' && !isMirror(next.element)) next.model = 'spherical';
+      next.separation = clamp(next.separation, stepCeil(minLensSeparation(next)), 60);
       const lay = lensLayout(next);
-      next.objectDist = clamp(next.objectDist, 1, lay.objMax);
+      next.objectDist = clamp(next.objectDist, stepCeil(minObjectDistance(next)), lay.objMax);
       return next;
     });
     if (!keepPreset) setLensPreset(null);
@@ -406,7 +411,8 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
     if (kind === 'object') {
       const v = lensView(w, h, lensAn.layout.view);
       const lay = lensAn.layout;
-      const d = Math.round(clamp(lay.x1 - v.fromX(px), 1, lay.objMax) * 2) / 2;
+      const minD = stepCeil(minObjectDistance(lens));
+      const d = Math.round(clamp(lay.x1 - v.fromX(px), minD, lay.objMax) * 2) / 2;
       let hh = Math.round(clamp(v.fromY(py), -10, 10) * 2) / 2;
       if (Math.abs(hh) < 0.5) hh = hh < 0 ? -0.5 : 0.5;
       updateLens({ objectDist: d, objectHeight: hh });
@@ -542,8 +548,9 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
         />
       );
     } else if (lens.element === 'two-lens') {
+      const expEv = expectedElementEvents(lensAn.elements);
       const pts = (lensAn.fans.find((f) => f.lambda === LINE_D)?.rays ?? [])
-        .filter((r) => r.path.end === 'escaped' && r.path.events >= 2)
+        .filter((r) => r.path.end === 'escaped' && r.path.events === expEv && r.path.dirX > 0)
         .map((r) => ({ x: r.h, y: Math.atan2(r.path.dirY, r.path.dirX) / DEG }));
       plot = (
         <XYPlot
@@ -579,10 +586,8 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
     }
   } else if (scenario === 'refraction') {
     if (rmode === 'interface') {
-      const vLines = [
-        { value: Math.abs(theta), color: '#fde68a', label: 'θ₁' },
-        { value: tB / DEG, color: '#34d399', label: 'θB' },
-      ];
+      const vLines = [{ value: Math.abs(theta), color: '#fde68a', label: 'θ₁' }];
+      if (tB !== null) vLines.push({ value: tB / DEG, color: '#34d399', label: 'θB' });
       if (tc !== null) vLines.push({ value: tc / DEG, color: '#fb7185', label: 'θc' });
       plot = (
         <XYPlot
@@ -775,7 +780,13 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
           />
           <MetricCard label="Reflected R" value={(100 * ifaceR).toFixed(2)} unit="%" color="#f472b6" sublabel={`transmitted T = ${(100 * (1 - ifaceR)).toFixed(2)} % · ${pol}`} />
           <MetricCard label="Critical Angle θc" value={tc === null ? 'none' : (tc / DEG).toFixed(2)} unit={tc === null ? '' : '°'} color="#fb7185" sublabel={tc === null ? 'needs n₁ > n₂' : 'sin θc = n₂/n₁'} />
-          <MetricCard label="Brewster Angle θB" value={(tB / DEG).toFixed(2)} unit="°" color="#34d399" sublabel="tan θB = n₂/n₁ · Rp = 0" />
+          <MetricCard
+            label="Brewster Angle θB"
+            value={tB === null ? 'none' : (tB / DEG).toFixed(2)}
+            unit={tB === null ? '' : '°'}
+            color="#34d399"
+            sublabel={tB === null ? 'same medium (R = 0)' : 'tan θB = n₂/n₁ · Rp = 0'}
+          />
         </div>
       );
     } else if (rmode === 'prism') {
@@ -941,7 +952,7 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
               hint="Negative f₂ makes a Galilean telescope (diverging eyepiece)."
               onChange={(v) => updateLens({ f2: Math.abs(v) < 3 ? (v < 0 ? -3 : 3) : v })}
             />
-            <ParameterSlider label="Lens Separation" value={lens.separation} min={4} max={60} step={0.5} unit=" cm" precision={1} onChange={(v) => updateLens({ separation: v })} />
+            <ParameterSlider label="Lens Separation" value={lens.separation} min={stepCeil(minLensSeparation(lens))} max={60} step={0.5} unit=" cm" precision={1} onChange={(v) => updateLens({ separation: v })} />
           </>
         )}
         {lens.source === 'object' ? (
@@ -949,7 +960,7 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
             <ParameterSlider
               label="Object Distance dₒ"
               value={lens.objectDist}
-              min={1}
+              min={stepCeil(minObjectDistance(lens))}
               max={lay.objMax}
               step={0.5}
               unit=" cm"
@@ -970,7 +981,7 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
           step={0.5}
           unit=" cm"
           precision={1}
-          hint={lens.model !== 'ideal' && !mirror ? `Real lens clear aperture is capped at 1.1R to avoid TIR at the edge (now ${(2 * e0.h).toFixed(1)} cm).` : 'Wider apertures expose spherical aberration.'}
+          hint={lens.model !== 'ideal' && !mirror ? `Real lens clear aperture is capped at 0.96R to avoid TIR at the edge (now ${(2 * e0.h).toFixed(1)} cm).` : 'Wider apertures expose spherical aberration.'}
           onChange={(v) => updateLens({ aperture: v })}
         />
         <div className="flex flex-wrap gap-1.5">
@@ -1012,7 +1023,8 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
                   onClick={() => {
                     setM1(pr.m1);
                     setM2(pr.m2);
-                    setTheta(pr.id === 'brewster' ? Math.round((brewsterAngle(refractiveIndex(pr.m1, lambda), refractiveIndex(pr.m2, lambda)) / DEG) * 10) / 10 : pr.theta);
+                    const tb = pr.id === 'brewster' ? brewsterAngle(refractiveIndex(pr.m1, lambda), refractiveIndex(pr.m2, lambda)) : null;
+                    setTheta(tb !== null ? Math.round((tb / DEG) * 10) / 10 : pr.theta);
                     setPol(pr.pol);
                   }}
                   className={pillBtn(m1 === pr.m1 && m2 === pr.m2)}
