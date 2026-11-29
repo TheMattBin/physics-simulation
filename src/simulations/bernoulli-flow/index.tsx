@@ -149,7 +149,42 @@ function gauss(): number {
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random());
 }
 
-/** Predicted level history h(t) from the start of a drain (RK4 / siphon integration). */
+/** Advance tank water level over dt, returning exact elapsed time up to drain completion. */
+function stepDrainInterval(
+  mode: TankMode,
+  tp: TankParams,
+  sp: SiphonParams,
+  h: number,
+  dt: number,
+): { h: number; dtUsed: number; done: boolean } {
+  if (mode === 'holes') {
+    const lowest = Math.min(...tp.holes);
+    if (h <= lowest + 1e-12) return { h, dtUsed: 0, done: true };
+    const singleActive = tp.holes.every((z) => z <= lowest || h <= z);
+    if (singleActive) {
+      const exact = singleHoleLevel(tp, h, lowest, dt);
+      const dtUsed = Math.min(dt, exact.tDrain);
+      return { h: exact.h, dtUsed, done: exact.tDrain <= dt };
+    }
+    const hn = stepTank(tp, h, dt);
+    return { h: hn, dtUsed: dt, done: hn <= lowest + 1e-12 };
+  }
+  if (h <= sp.zIn + 1e-12) return { h, dtUsed: 0, done: true };
+  const st = siphonState(sp, h);
+  if (st.q <= 0) return { h, dtUsed: 0, done: true };
+  const AT = (Math.PI * tp.DT * tp.DT) / 4;
+  const hm = Math.max(sp.zIn, h - 0.5 * dt * (st.q / AT));
+  const rate = siphonState(sp, hm).q / AT;
+  if (rate <= 0) return { h, dtUsed: 0, done: true };
+  const dh = dt * rate;
+  if (h - dh <= sp.zIn) {
+    const dtUsed = (h - sp.zIn) / rate;
+    return { h: sp.zIn, dtUsed, done: true };
+  }
+  return { h: h - dh, dtUsed: dt, done: false };
+}
+
+/** Predicted level history h(t) from the start of a drain (RK4 / exact tail / siphon integration). */
 function predictLevel(mode: TankMode, tp: TankParams, sp: SiphonParams, h0: number): { t: number; h: number }[] {
   const pts: { t: number; h: number }[] = [{ t: 0, h: h0 }];
   let h = h0;
@@ -159,23 +194,18 @@ function predictLevel(mode: TankMode, tp: TankParams, sp: SiphonParams, h0: numb
   const rate0 =
     mode === 'holes'
       ? tp.holes.reduce((q, z) => q + holeDischarge(tp, h0, z).q, 0) / AT
-      : siphonState(sp, h0).q / AT;
+      : h0 > sp.zIn
+        ? siphonState(sp, h0).q / AT
+        : 0;
   if (rate0 <= 0) return pts;
-  const dt = Math.max(0.05, (h0 / rate0) / 150);
-  for (let i = 0; i < 4000; i++) {
-    if (mode === 'holes') {
-      const hn = stepTank(tp, h, dt);
-      if (Math.abs(hn - h) < 1e-7) break;
-      h = hn;
-    } else {
-      const st = siphonState(sp, h);
-      if (st.q <= 0) break;
-      // Midpoint step of dh/dt = −q(h)/A_T
-      const hm = h - 0.5 * dt * (st.q / AT);
-      h = Math.max(sp.zIn, h - dt * (siphonState(sp, hm).q / AT));
-    }
-    t += dt;
+  const dt = Math.max(0.05, (h0 / rate0) / 180);
+  for (let i = 0; i < 6000; i++) {
+    const step = stepDrainInterval(mode, tp, sp, h, dt);
+    if (step.dtUsed <= 0) break;
+    h = step.h;
+    t += step.dtUsed;
     pts.push({ t, h });
+    if (step.done) break;
   }
   return pts;
 }
@@ -260,7 +290,7 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
         const pr = L.meterRes.profile;
         const n = pr.x.length;
         // Slow motion: the inlet flow is shown at 0.22 m/s; continuity sets every other speed
-        const k = 0.22 / L.meterRes.v1;
+        const k = L.meterRes.v1 > 0 ? 0.22 / L.meterRes.v1 : 0;
         const P = runtime.particles;
         for (let i = 0; i < METER_PARTICLES; i++) {
           const x = P[2 * i];
@@ -274,20 +304,26 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
         }
       } else if (L.scenario === 'tank') {
         const simDt = dt * timeLapseRef.current;
-        const steps = Math.max(1, Math.ceil(simDt / 0.5));
-        const AT = (Math.PI * L.tankParams.DT * L.tankParams.DT) / 4;
+        const steps = Math.max(1, Math.ceil(simDt / 0.25));
+        const subDt = simDt / steps;
+        let dtAccum = 0;
+        let finished = false;
         for (let s = 0; s < steps; s++) {
-          const h = runtime.tankH;
-          if (L.tank.mode === 'holes') runtime.tankH = stepTank(L.tankParams, h, simDt / steps);
-          else {
-            const st = siphonState(L.siphonParams, h);
-            const hm = h - 0.5 * (simDt / steps) * (st.q / AT);
-            runtime.tankH = Math.max(L.siphonParams.zIn, h - (simDt / steps) * (siphonState(L.siphonParams, hm).q / AT));
+          const res = stepDrainInterval(L.tank.mode, L.tankParams, L.siphonParams, runtime.tankH, subDt);
+          runtime.tankH = res.h;
+          dtAccum += res.dtUsed;
+          if (res.done) {
+            finished = true;
+            break;
           }
         }
-        if (Math.abs(runtime.tankH - runtime.tankHistory[runtime.tankHistory.length - 1].h) > 1e-9) runtime.tankT += simDt;
-        const last = runtime.tankHistory[runtime.tankHistory.length - 1];
-        if (runtime.tankT - last.t > Math.max(0.5, simDt)) runtime.tankHistory.push({ t: runtime.tankT, h: runtime.tankH });
+        if (dtAccum > 0) {
+          runtime.tankT += dtAccum;
+          const last = runtime.tankHistory[runtime.tankHistory.length - 1];
+          if (finished || runtime.tankT - last.t >= Math.max(0.5, simDt * 0.5)) {
+            runtime.tankHistory.push({ t: runtime.tankT, h: runtime.tankH });
+          }
+        }
       } else {
         // Dye: carried by the mean profile; turbulent parcels also random-walk across the pipe
         const res = L.viscRes;
@@ -323,7 +359,10 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
             x += 0.04 * sq * gauss();
             if (r > 0.98) r = 1.96 - r;
             if (r < -0.98) r = -1.96 - r;
-          } else r += 0.004 * sq * gauss();
+            r = Math.max(-0.98, Math.min(0.98, r));
+          } else {
+            r = Math.max(-0.98, Math.min(0.98, r + 0.004 * sq * gauss()));
+          }
           if (x < 1) {
             D[2 * w] = x;
             D[2 * w + 1] = r;
@@ -516,7 +555,7 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
         xLabel="Reynolds number Re"
         yLabel="Darcy friction factor f"
         xRange={[100, 1e8]}
-        yRange={[0.006, 0.7]}
+        yRange={[0.006, 0.8]}
         xLog
         yLog
         series={curves}
@@ -540,12 +579,30 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
   if (scenario === 'meter') {
     metrics = (
       <div className="grid grid-cols-2 gap-2.5">
+        {mr.cavitating && (
+          <div className="col-span-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-[11px] leading-relaxed text-rose-200">
+            <span className="font-semibold text-rose-300">Cavitation choking:</span> throat pressure reached water’s vapour pressure (
+            <span className="font-mono">2.34 kPa</span> abs, <span className="font-mono">−99.0 kPa</span> gauge), capping delivered flow at{' '}
+            <span className="font-mono">Q_max = {(mr.qActual * 1000).toFixed(1)} L/s</span>
+            {mr.choked ? (
+              <>
+                {' '}
+                (demanded <span className="font-mono">{meter.qLs.toFixed(1)} L/s</span>)
+              </>
+            ) : null}
+            . Raise <span className="font-mono">p₁</span> or widen <span className="font-mono">β</span> to pass more flow.
+          </div>
+        )}
         <MetricCard
           label="Speed v₁ → throat"
           value={`${mr.v1.toFixed(2)} → ${mr.vThroat.toFixed(2)}`}
           unit="m/s"
           color="#38bdf8"
-          sublabel={`continuity A₁v₁ = A₂v₂ · β = ${mr.beta.toFixed(2)}${meter.kind === 'orifice' ? ' (jet at vena contracta)' : ''}`}
+          sublabel={
+            mr.choked
+              ? `choked at Q_actual = ${(mr.qActual * 1000).toFixed(1)} L/s (set ${meter.qLs.toFixed(1)} L/s) · β = ${mr.beta.toFixed(2)}`
+              : `continuity A₁v₁ = A₂v₂ · β = ${mr.beta.toFixed(2)}${meter.kind === 'orifice' ? ' (jet at vena contracta)' : ''}`
+          }
         />
         <MetricCard
           label="Meter Reading Δp"
@@ -556,13 +613,15 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
         />
         <MetricCard
           label="Lowest Pressure (abs)"
-          value={mr.cavitating ? 'CAVITATING' : (mr.minPressureAbs / 1000).toFixed(1)}
-          unit={mr.cavitating ? '' : 'kPa'}
+          value={(mr.minPressureAbs / 1000).toFixed(mr.cavitating ? 2 : 1)}
+          unit={mr.cavitating ? 'kPa (choked)' : 'kPa'}
           color="#fb7185"
           sublabel={
             mr.cavitating
-              ? `reaches vapour pressure (2.34 kPa) above Q ≈ ${(mr.qCavitation * 1000).toFixed(1)} L/s`
-              : `cavitates above Q ≈ ${(mr.qCavitation * 1000).toFixed(1)} L/s · throat σ = ${mr.sigma.toFixed(2)}`
+              ? `vapour pressure (2.34 kPa) · choked at Q_max ≈ ${(mr.qCavitation * 1000).toFixed(1)} L/s`
+              : Number.isFinite(mr.qCavitation)
+                ? `cavitates above Q ≈ ${(mr.qCavitation * 1000).toFixed(1)} L/s · throat σ = ${mr.sigma.toFixed(2)}`
+                : `throat σ = ${mr.sigma.toFixed(2)}`
           }
         />
         <MetricCard
@@ -575,6 +634,15 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
       </div>
     );
   } else if (scenario === 'tank') {
+    const siphonFlowSublabel = !sNow
+      ? ''
+      : sNow.broken
+        ? 'vapour-locked (no flow)'
+        : h <= siphonParams.zIn + 1e-6
+          ? 'drained to inlet'
+          : h <= siphonParams.zOut + 1e-6
+            ? 'outlet ≥ surface (no flow)'
+            : `empties to the inlet in ${fmtTime(remaining)}`;
     metrics =
       tank.mode === 'holes' ? (
         <div className="grid grid-cols-2 gap-2.5">
@@ -591,7 +659,7 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
             value={(qHoles * 1000).toFixed(3)}
             unit="L/s"
             color="#34d399"
-            sublabel={`C_d = C_v·C_c = ${(ORIFICE_COEFFS[tank.orifice].Cv * ORIFICE_COEFFS[tank.orifice].Cc).toFixed(2)} · drains in ${fmtTime(remaining)}`}
+            sublabel={`C_d = C_v·C_c = ${(ORIFICE_COEFFS[tank.orifice].Cv * ORIFICE_COEFFS[tank.orifice].Cc).toFixed(2)} · ${activeHoles.length === 0 ? 'drained to hole' : `drains in ${fmtTime(remaining)}`}`}
           />
           <MetricCard
             label="Farthest Jet"
@@ -616,9 +684,17 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
             value={sNow ? (sNow.pCrest / 1000).toFixed(1) : '—'}
             unit="kPa"
             color="#fb7185"
-            sublabel={sNow ? (sNow.broken ? 'below vapour pressure: siphon broken' : `crest limit ${sNow.maxCrest.toFixed(2)} m above the floor`) : ''}
+            sublabel={
+              sNow
+                ? sNow.broken
+                  ? 'below vapour pressure: siphon broken'
+                  : h <= siphonParams.zIn + 1e-6
+                    ? 'air entered inlet: tube at p_atm'
+                    : `crest limit ${sNow.maxCrest.toFixed(2)} m above the floor`
+                : ''
+            }
           />
-          <MetricCard label="Flow Q" value={sNow ? (sNow.q * 1000).toFixed(3) : '0'} unit="L/s" color="#34d399" sublabel={`empties to the inlet in ${fmtTime(remaining)}`} />
+          <MetricCard label="Flow Q" value={sNow ? (sNow.q * 1000).toFixed(3) : '0'} unit="L/s" color="#34d399" sublabel={siphonFlowSublabel} />
         </div>
       );
   } else {
@@ -694,7 +770,21 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
             Real (friction + losses)
           </button>
         </div>
-        <ParameterSlider label="Flow Rate Q" value={meter.qLs} min={1} max={40} step={0.5} unit=" L/s" precision={1} onChange={(v) => updateMeter({ qLs: v })} />
+        <ParameterSlider
+          label="Flow Rate Q"
+          value={meter.qLs}
+          min={1}
+          max={40}
+          step={0.5}
+          unit=" L/s"
+          precision={1}
+          hint={
+            mr.choked
+              ? `Choked by cavitation: actual delivered flow is ${(mr.qActual * 1000).toFixed(1)} L/s.`
+              : undefined
+          }
+          onChange={(v) => updateMeter({ qLs: v })}
+        />
         <ParameterSlider label="Pipe Diameter D₁" value={meter.d1mm} min={50} max={150} step={5} unit=" mm" precision={0} onChange={(v) => updateMeter({ d1mm: v })} />
         <ParameterSlider
           label="Diameter Ratio β = D₂/D₁"

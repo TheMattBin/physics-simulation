@@ -58,18 +58,32 @@ function label(
   ctx.fillText(text, x, y);
 }
 
-function infoBox(ctx: CanvasRenderingContext2D, x: number, y: number, lines: { text: string; color: string }[]) {
+function infoBox(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  lines: { text: string; color: string }[],
+  align: 'left' | 'right' = 'left',
+) {
   ctx.font = `11px ${FONT_MONO}`;
   const w = Math.max(...lines.map((l) => ctx.measureText(l.text).width)) + 20;
   const h = lines.length * 16 + 10;
+  const bx = align === 'right' ? Math.max(8, x - w) : x;
   ctx.fillStyle = 'rgba(8, 13, 25, 0.88)';
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 6);
+  ctx.roundRect(bx, y, w, h, 6);
   ctx.fill();
   ctx.stroke();
-  lines.forEach((l, i) => label(ctx, l.text, x + 10, y + 13 + i * 16, l.color, 'left', `11px ${FONT_MONO}`));
+  lines.forEach((l, i) => label(ctx, l.text, bx + 10, y + 13 + i * 16, l.color, 'left', `11px ${FONT_MONO}`));
+}
+
+function niceGridStep(raw: number): number {
+  if (!(raw > 0) || !Number.isFinite(raw)) return 1;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const r = raw / mag;
+  return (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag;
 }
 
 // ---------------------------------------------------------------------------
@@ -111,11 +125,14 @@ export function meterView(width: number, height: number, res: MeterResult): Mete
   };
 }
 
-/** Piezometer stations (m along the pipe). */
+/** Piezometer stations (m along the pipe), kept well separated even for short diffusers. */
 export function meterStations(p: MeterParams, res: MeterResult): number[] {
   const g = res.geometry;
-  if (p.kind === 'venturi') return [0.2, res.taps[0], res.taps[1], 0.5 * (g.xt1 + g.xd1), Math.min(2.25, g.xd1 + 0.25)];
-  return [0.2, res.taps[0], res.taps[1], 0.5 * (g.xVc + g.xRecover), Math.min(2.25, g.xRecover + 0.2)];
+  const s3Raw = p.kind === 'venturi' ? 0.5 * (g.xt1 + g.xd1) : 0.5 * (g.xVc + g.xRecover);
+  const s3 = Math.max(res.taps[1] + 0.14, s3Raw);
+  const s4Raw = p.kind === 'venturi' ? g.xd1 + 0.25 : g.xRecover + 0.2;
+  const s4 = Math.min(2.25, Math.max(s3 + 0.2, s4Raw));
+  return [0.2, res.taps[0], res.taps[1], s3, s4];
 }
 
 export function drawMeterScene(ctx: CanvasRenderingContext2D, width: number, height: number, inp: MeterDrawInput) {
@@ -127,20 +144,22 @@ export function drawMeterScene(ctx: CanvasRenderingContext2D, width: number, hei
   const halfPx = (i: number) => (pr.D[i] / p.D1) * PIPE_R_PX;
   const cy = (i: number) => v.toPy(pr.z[i]);
 
-  // Head grid (1 m)
+  // Head grid (~36–45 px per horizontal line regardless of head span)
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
   ctx.lineWidth = 1;
-  const hTop = (v.toPy(0) - 96) / v.headScale;
-  const hBot = (height - v.toPy(0)) / v.headScale;
-  const step = v.headScale > 60 ? 0.5 : v.headScale > 20 ? 1 : 2;
-  for (let hd = -Math.floor(hBot / step) * step; hd <= hTop + step; hd += step) {
+  const step = niceGridStep(36 / v.headScale);
+  const hdMin = (v.toPy(0) - height) / v.headScale;
+  const hdMax = (v.toPy(0) - 92) / v.headScale;
+  const digits = Math.min(2, Math.max(0, -Math.floor(Math.log10(step) + 1e-9)));
+  for (let hd = Math.ceil(hdMin / step) * step; hd <= hdMax; hd += step) {
     const Y = v.toPy(hd);
     if (Y < 92 || Y > height) continue;
     ctx.beginPath();
     ctx.moveTo(MARGIN_X - 6, Y);
     ctx.lineTo(width - MARGIN_X + 6, Y);
     ctx.stroke();
-    label(ctx, `${hd.toFixed(step < 1 ? 1 : 0)} m`, MARGIN_X - 8, Y, '#475569', 'right', `9px ${FONT_MONO}`);
+    const hdClean = Math.abs(hd) < 1e-9 ? 0 : hd;
+    label(ctx, `${hdClean.toFixed(digits)} m`, MARGIN_X - 8, Y, '#475569', 'right', `9px ${FONT_MONO}`);
   }
 
   // Pipe interior (water), with the jet core shaded for the orifice
@@ -185,11 +204,11 @@ export function drawMeterScene(ctx: CanvasRenderingContext2D, width: number, hei
     ctx.fillRect(X - 1.2, Y - 1.2, 2.4, 2.4);
   }
 
-  // Cavitation bubbles where p_abs ≤ p_v
+  // Cavitation vapour pocket where absolute pressure sits at / near p_vapour
   if (res.cavitating) {
     ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
-    for (let i = 0; i < n; i += 3) {
-      if (P_ATM + pr.p[i] > P_VAPOR_WATER) continue;
+    for (let i = 0; i < n; i += 2) {
+      if (P_ATM + pr.p[i] > P_VAPOR_WATER + 2500) continue;
       for (let b = 0; b < 2; b++) {
         const seed = Math.sin(i * 12.9898 + b * 78.233 + Math.floor(inp.time * 12) * 3.1) * 43758.5453;
         const fr = seed - Math.floor(seed);
@@ -259,17 +278,17 @@ export function drawMeterScene(ctx: CanvasRenderingContext2D, width: number, hei
   });
   label(ctx, 'piezometers: gauge p (kPa)', MARGIN_X, topY - 22, '#7dd3fc', 'left', `10px ${FONT_SANS}`);
 
-  // Pitot tubes (total head → energy grade line)
+  // Pitot tubes (total head → energy grade line), placed clear of piezometer tubes across all D₁, β
   if (inp.showPitot) {
-    const xsP = [0.38, p.kind === 'venturi' ? 0.5 * (res.geometry.xc1 + res.geometry.xt1) + 0.012 : res.geometry.xVc + 0.03];
+    const xsP = [0.27, res.taps[1]];
     for (const xs of xsP) {
       const i = Math.round((xs / METER_PIPE_LENGTH) * (n - 1));
-      const X = v.toPx(xs) + 16;
+      const X = v.toPx(xs) + 12;
       const level = v.toPy(pr.egl[i]);
       ctx.strokeStyle = 'rgba(245, 158, 11, 0.75)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(X - 12, cy(i));
+      ctx.moveTo(X - 10, cy(i));
       ctx.lineTo(X, cy(i));
       ctx.lineTo(X, topY);
       ctx.stroke();
@@ -277,7 +296,12 @@ export function drawMeterScene(ctx: CanvasRenderingContext2D, width: number, hei
         ctx.fillStyle = 'rgba(245, 158, 11, 0.55)';
         ctx.fillRect(X - 3, level, 6, cy(i) - level);
       }
-      label(ctx, 'Pitot', X + 5, topY + 8, '#f59e0b', 'left', `9px ${FONT_SANS}`);
+      const clearRight = stations.every((s) => {
+        const sx = v.toPx(s);
+        return sx <= X || sx - X > 34;
+      });
+      if (clearRight) label(ctx, 'Pitot', X + 4, topY + 8, '#f59e0b', 'left', `9px ${FONT_SANS}`);
+      else label(ctx, 'Pitot', X, topY - 19, '#f59e0b', 'center', `9px ${FONT_SANS}`);
     }
   }
 
@@ -300,13 +324,25 @@ export function drawMeterScene(ctx: CanvasRenderingContext2D, width: number, hei
   const iT = Math.round((res.taps[1] / METER_PIPE_LENGTH) * (n - 1));
   label(ctx, `v₁ = ${res.v1.toFixed(2)} m/s`, v.toPx(0.2), cy(5) + PIPE_R_PX + 16, '#e0f2fe', 'center', `11px ${FONT_MONO}`);
   label(ctx, `${p.kind === 'venturi' ? 'v_throat' : 'v_jet'} = ${res.vThroat.toFixed(2)} m/s`, v.toPx(res.taps[1]), cy(iT) + PIPE_R_PX + 30, '#e0f2fe', 'center', `11px ${FONT_MONO}`);
-  if (res.cavitating) label(ctx, 'CAVITATION: p_abs ≤ p_vapour, the 1D model no longer applies', width / 2, height - 14, '#fb7185', 'center', `12px ${FONT_SANS}`);
+  if (res.cavitating) {
+    const msg = res.choked
+      ? `CAVITATION CHOKED: p_min = ${(P_VAPOR_WATER / 1000).toFixed(2)} kPa abs · Q_actual = ${(res.qActual * 1000).toFixed(1)} L/s (set ${(p.Q * 1000).toFixed(1)} L/s)`
+      : `CAVITATION THRESHOLD: p_min = ${(P_VAPOR_WATER / 1000).toFixed(2)} kPa abs (p_vapour)`;
+    label(ctx, msg, width / 2, height - 14, '#fb7185', 'center', `12px ${FONT_SANS}`);
+  }
 
-  infoBox(ctx, width - MARGIN_X - 300, 10, [
+  const boxLines = [
     { text: `Δh = ${(res.dpMeter / (RHO_WATER * G)).toFixed(3)} m  (Δp ${(res.dpMeter / 1000).toFixed(2)} kPa)`, color: '#e2e8f0' },
     { text: `Q = C·A₂√(2Δp/ρ)/√(1−β⁴), C = ${res.C.toFixed(3)}`, color: '#fde68a' },
     { text: p.model === 'ideal' ? 'ideal Bernoulli (C = 1): EGL stays level' : 'real: friction + meter losses', color: '#7dd3fc' },
-  ]);
+  ];
+  if (res.cavitating) {
+    boxLines.push({
+      text: `choked at Q_max = ${(res.qActual * 1000).toFixed(1)} L/s (p_min = 2.34 kPa)`,
+      color: '#fb7185',
+    });
+  }
+  infoBox(ctx, width - MARGIN_X, 10, boxLines, 'right');
 }
 
 // ---------------------------------------------------------------------------
@@ -539,7 +575,7 @@ function drawSiphonPressurePanel(
   if (!st) return;
   const x0 = width * 0.56;
   const x1 = width - 36;
-  const pMax = 110;
+  const pMax = 120;
   const toPx = (pk: number) => x0 + (Math.max(0, Math.min(pMax, pk)) / pMax) * (x1 - x0);
   const yTop = w.toY(yMax - 0.1);
   const yBot = w.toY(groundY);
@@ -592,7 +628,10 @@ function drawSiphonPressurePanel(
     }
     ctx.stroke();
   };
-  if (!st.broken) {
+  const drainedToInlet = inp.h <= s.zIn + 1e-6;
+  if (st.broken) {
+    label(ctx, 'columns fall back: no flow (vapour lock)', (x0 + x1) / 2, w.toY(floorY + s.zCrest) + 20, '#fb7185', 'center', `10px ${FONT_SANS}`);
+  } else if (st.v > 0) {
     leg(up, s.zIn, s.zCrest, '#38bdf8');
     leg(down, s.zCrest, s.zOut, '#a78bfa');
     const zu = s.zIn + 0.3 * (s.zCrest - s.zIn);
@@ -602,12 +641,17 @@ function drawSiphonPressurePanel(
     if (st.kTotal === 0) {
       label(ctx, 'ideal: both legs follow p = p_atm − ρg(z − z_out)', (x0 + x1) / 2, yBot - 14, '#94a3b8', 'center', `10px ${FONT_SANS}`);
     }
+  } else if (drainedToInlet) {
+    label(ctx, 'air entered inlet — tube emptied (p = p_atm)', (x0 + x1) / 2, (yTop + yBot) / 2, '#94a3b8', 'center', `10px ${FONT_SANS}`);
   } else {
-    label(ctx, 'columns fall back: no flow', (x0 + x1) / 2, w.toY(floorY + s.zCrest) + 20, '#fb7185', 'center', `11px ${FONT_SANS}`);
+    const hydro = (z: number) => (P_ATM - rho * G * (z - inp.h)) / 1000;
+    leg(hydro, s.zIn, s.zCrest, '#38bdf8');
+    leg(hydro, s.zCrest, s.zOut, '#a78bfa');
+    label(ctx, 'hydrostatic: outlet ≥ surface (no flow)', (x0 + x1) / 2, yBot - 14, '#94a3b8', 'center', `10px ${FONT_SANS}`);
   }
   // Crest limit: where the rising leg would reach vapour pressure
   const yLim = floorY + st.maxCrest;
-  if (yLim < yMax) {
+  if (!drainedToInlet && yLim < yMax) {
     ctx.strokeStyle = 'rgba(251, 113, 133, 0.6)';
     ctx.setLineDash([6, 5]);
     ctx.lineWidth = 1;

@@ -132,13 +132,14 @@ export function wallDiameter(p: MeterParams, g: MeterGeometry, x: number): numbe
  * taps (the tapping terms vanish), including the small-pipe correction for D < 71.12 mm.
  */
 export function orificeC(beta: number, ReD: number, D: number): number {
-  const A = Math.pow((19000 * beta) / ReD, 0.8);
+  const re = Math.max(ReD, 500);
+  const A = Math.pow((19000 * beta) / re, 0.8);
   let C =
     0.5961 +
     0.0261 * beta * beta -
     0.216 * Math.pow(beta, 8) +
-    0.000521 * Math.pow((1e6 * beta) / ReD, 0.7) +
-    (0.0188 + 0.0063 * A) * Math.pow(beta, 3.5) * Math.pow(1e6 / ReD, 0.3);
+    0.000521 * Math.pow((1e6 * beta) / re, 0.7) +
+    (0.0188 + 0.0063 * A) * Math.pow(beta, 3.5) * Math.pow(1e6 / re, 0.3);
   if (D < 0.07112) C += 0.011 * (0.75 - beta) * (2.8 - D / 0.0254);
   return C;
 }
@@ -187,10 +188,14 @@ export interface MeterResult {
   permanentLoss: number;
   /** Total pressure lost inlet → outlet, including friction (Pa) */
   totalLoss: number;
+  /** Delivered volume flow rate after cavitation choking, m³/s: min(Q, qCavitation) */
+  qActual: number;
+  /** True when demanded Q exceeds qCavitation and vapour cavities choke the flow */
+  choked: boolean;
   cavitating: boolean;
   /** Cavitation number σ = (p_abs − p_v)/(½ρv_t²) at the throat */
   sigma: number;
-  /** Flow rate at which the throat reaches vapour pressure */
+  /** Flow rate at which the lowest-pressure station reaches vapour pressure */
   qCavitation: number;
   fPipe: number;
 }
@@ -199,17 +204,33 @@ const RHO = RHO_WATER;
 
 /** Darcy friction gradient dH/dx (m of head per m) for flow velocity v in diameter D. */
 function frictionSlope(v: number, D: number): number {
+  if (v <= 0) return 0;
   const Re = (RHO * v * D) / MU_WATER;
   const f = frictionFactor(Re, STEEL_ROUGHNESS / D).f;
   return (f / D) * (v * v) / (2 * G);
 }
 
-export function solveMeter(p: MeterParams, samples = 480): MeterResult {
-  const g = meterGeometry(p);
+interface UnchokedMeterPass {
+  profile: MeterProfile;
+  beta: number;
+  A1: number;
+  A2: number;
+  v1: number;
+  vThroat: number;
+  Re1: number;
+  C: number;
+  iUp: number;
+  iT: number;
+  iMin: number;
+  meterLossHead: number;
+  convergentLossHead: number;
+}
+
+function solveUnchokedMeter(p: MeterParams, g: MeterGeometry, Q: number, samples: number): UnchokedMeterPass {
   const A1 = (Math.PI * p.D1 * p.D1) / 4;
   const A2 = (Math.PI * p.D2 * p.D2) / 4;
   const beta = p.D2 / p.D1;
-  const v1 = p.Q / A1;
+  const v1 = Q / A1;
   const Re1 = (RHO * v1 * p.D1) / MU_WATER;
   const L = METER_PIPE_LENGTH;
   const real = p.model === 'real';
@@ -223,8 +244,8 @@ export function solveMeter(p: MeterParams, samples = 480): MeterResult {
     Cc = contractionFromC(C, beta);
   }
   // Meter equation: Q = C A₂ √(2Δp/ρ) / √(1 − β⁴)
-  const dpEquation = (RHO / 2) * Math.pow((p.Q * Math.sqrt(1 - Math.pow(beta, 4))) / (C * A2), 2);
-  const vThroat = p.kind === 'venturi' ? p.Q / A2 : p.Q / (Cc * A2);
+  const dpEquation = (RHO / 2) * Math.pow((Q * Math.sqrt(1 - Math.pow(beta, 4))) / (C * A2), 2);
+  const vThroat = p.kind === 'venturi' ? Q / A2 : Q / (Cc * A2);
 
   const x: number[] = [];
   const D: number[] = [];
@@ -263,16 +284,16 @@ export function solveMeter(p: MeterParams, samples = 480): MeterResult {
       const u = (xi - (g.xPlate - p.D1)) / p.D1;
       Df = p.D1 + (p.D2 - p.D1) * u * u * u;
     }
-    if (real && i > 0) {
+    if (real && i > 0 && Q > 0) {
       const xPrev = x[i - 1];
       const dPrev = D[i - 1];
-      const vw = (dd: number) => p.Q / ((Math.PI * dd * dd) / 4);
+      const vw = (dd: number) => Q / ((Math.PI * dd * dd) / 4);
       friction += 0.5 * (frictionSlope(vw(dPrev), dPrev) + frictionSlope(vw(Dw), Dw)) * (xi - xPrev);
     }
     x.push(xi);
     D.push(Dw);
     Dflow.push(Df);
-    v.push(p.Q / ((Math.PI * Df * Df) / 4));
+    v.push(Q / ((Math.PI * Df * Df) / 4));
     z.push((p.rise * xi) / L);
     fric.push(friction);
   }
@@ -283,7 +304,7 @@ export function solveMeter(p: MeterParams, samples = 480): MeterResult {
   let meterLossHead = 0;
   if (p.kind === 'venturi' && real) meterLossHead = (DIFFUSER_K * (vThroat - vOut) ** 2) / (2 * G);
   if (p.kind === 'orifice' && real) meterLossHead = ((vThroat - v1) ** 2) / (2 * G);
-  const vt2 = (p.Q / A2) ** 2;
+  const vt2 = (Q / A2) ** 2;
   const idealDpHead = (vt2 - v1 * v1) / (2 * G);
   const convergentLossHead =
     p.kind === 'venturi' && real ? Math.max(0, dpEquation / (RHO * G) - idealDpHead - (fric[iT] - fric[iUp])) : 0;
@@ -295,16 +316,16 @@ export function solveMeter(p: MeterParams, samples = 480): MeterResult {
     let local = 0;
     if (p.kind === 'venturi' && real) {
       if (xi > g.xc0) {
-        const w = xi > g.xt1 ? 1 : (vi * vi - v1 * v1) / (vt2 - v1 * v1);
+        const w = xi > g.xt1 ? 1 : vt2 > v1 * v1 ? (vi * vi - v1 * v1) / (vt2 - v1 * v1) : 0;
         local += convergentLossHead * Math.max(0, Math.min(1, w));
       }
       if (xi > g.xt1) {
-        const w = xi >= g.xd1 ? 1 : (vt2 - vi * vi) / (vt2 - vOut * vOut);
+        const w = xi >= g.xd1 ? 1 : vt2 > vOut * vOut ? (vt2 - vi * vi) / (vt2 - vOut * vOut) : 0;
         local += meterLossHead * Math.max(0, Math.min(1, w));
       }
     } else if (p.kind === 'orifice' && real && xi > g.xVc) {
       const vv = vThroat * vThroat;
-      const w = xi >= g.xRecover ? 1 : (vv - vi * vi) / (vv - v1 * v1);
+      const w = xi >= g.xRecover ? 1 : vv > v1 * v1 ? (vv - vi * vi) / (vv - v1 * v1) : 0;
       local += meterLossHead * Math.max(0, Math.min(1, w));
     }
     // For the orifice, Bernoulli to the vena contracta with C_c from C reproduces the meter
@@ -316,26 +337,82 @@ export function solveMeter(p: MeterParams, samples = 480): MeterResult {
     egl.push(Htot);
   }
 
-  // Taps: half a diameter upstream of the convergent (one diameter for the plate) and the throat
-  // centre (vena contracta). A differential manometer reads the piezometric difference Δ(p + ρgz).
   let iMin = 0;
   for (let i = 0; i < x.length; i++) if (pp[i] < pp[iMin]) iMin = i;
+
+  return {
+    profile: { x, D, Dflow, v, p: pp, z, hgl, egl },
+    beta,
+    A1,
+    A2,
+    v1,
+    vThroat,
+    Re1,
+    C,
+    iUp,
+    iT,
+    iMin,
+    meterLossHead,
+    convergentLossHead,
+  };
+}
+
+/**
+ * Minimum flow rate across all pipe stations at which absolute pressure reaches P_VAPOR_WATER.
+ * At each station i, p_i(Q) = p₁ − ρg z_i − k_i(Q)·Q². Checking every station avoids picking an
+ * elevated outlet at low Q (where k_outlet = 0 in ideal flow), and fixed-point refinement in real
+ * mode makes qCavitation independent of the current Q slider setting.
+ */
+function computeMeterCavitationQ(p: MeterParams, g: MeterGeometry, samples: number): number {
+  const minOverStations = (pass: UnchokedMeterPass, qTrial: number): number => {
+    const { x, z, p: pp } = pass.profile;
+    let qMin = Infinity;
+    for (let i = 0; i < x.length; i++) {
+      const elev = RHO * G * z[i];
+      const avail = P_ATM + p.p1 - elev - P_VAPOR_WATER;
+      if (avail <= 0) return 0;
+      const ki = (p.p1 - elev - pp[i]) / (qTrial * qTrial);
+      if (ki > 1e-6) qMin = Math.min(qMin, Math.sqrt(avail / ki));
+    }
+    return qMin;
+  };
+
+  const qSeed = 0.01; // 10 L/s reference seed (exact in ideal mode; refined below in real mode)
+  let qCav = minOverStations(solveUnchokedMeter(p, g, qSeed, samples), qSeed);
+  if (p.model === 'real' && Number.isFinite(qCav) && qCav > 1e-6) {
+    for (let iter = 0; iter < 3; iter++) {
+      qCav = minOverStations(solveUnchokedMeter(p, g, qCav, samples), qCav);
+      if (!Number.isFinite(qCav) || qCav <= 1e-6) break;
+    }
+  }
+  return qCav;
+}
+
+export function solveMeter(p: MeterParams, samples = 480): MeterResult {
+  const g = meterGeometry(p);
+  const qCav = computeMeterCavitationQ(p, g, samples);
+  const qDemanded = Math.max(0, p.Q);
+  const choked = qDemanded > qCav + 1e-9;
+  const qActual = Math.min(qDemanded, Math.max(0, qCav));
+
+  // Once demanded Q exceeds qCav, vapour cavities at the throat / vena contracta hold minimum
+  // absolute pressure at P_VAPOR_WATER and choke the delivered flow at qActual = qCav.
+  const pass = solveUnchokedMeter(p, g, qActual, samples);
+  const { profile, beta, A2, v1, vThroat, Re1, C, iUp, iT, iMin, meterLossHead, convergentLossHead } = pass;
+  const { x, p: pp, hgl } = profile;
+
   const pThroat = pp[iT];
   const pThroatAbs = P_ATM + pThroat;
   const pOutlet = pp[pp.length - 1];
-  const fPipe = frictionFactor(Re1, STEEL_ROUGHNESS / p.D1).f;
-  const sigma = (pThroatAbs - P_VAPOR_WATER) / (0.5 * RHO * vThroat * vThroat);
-  // The dynamic part of the throat pressure drop scales as Q² (elevation does not):
-  // p_t = p₁ − ρg z_t − kQ², so the throat reaches vapour pressure at Q = √((p_atm + p₁ − ρg z_t − p_v)/k)
-  // Use the lowest-pressure point (normally the throat; further along it if friction or a rising
-  // pipe pull the pressure lower), the same point that decides whether the pipe cavitates
-  const elev = RHO * G * z[iMin];
-  const k = (p.p1 - elev - pp[iMin]) / (p.Q * p.Q);
-  const qCav = k > 0 ? Math.sqrt(Math.max(0, P_ATM + p.p1 - elev - P_VAPOR_WATER) / k) : Infinity;
+  const fPipe = Re1 > 0 ? frictionFactor(Re1, STEEL_ROUGHNESS / p.D1).f : 0;
+  const cavitating = qDemanded >= qCav - 1e-6 || P_ATM + pp[iMin] <= P_VAPOR_WATER + 0.5;
+  const minPressureAbs = cavitating && qCav > 0 ? P_VAPOR_WATER : P_ATM + pp[iMin];
+  const sigma = vThroat > 0 ? (pThroatAbs - P_VAPOR_WATER) / (0.5 * RHO * vThroat * vThroat) : Infinity;
   const dpTaps = (hgl[iUp] - hgl[iT]) * RHO * G;
+
   return {
     geometry: g,
-    profile: { x, D, Dflow, v, p: pp, z, hgl, egl },
+    profile,
     beta,
     v1,
     vThroat,
@@ -344,13 +421,15 @@ export function solveMeter(p: MeterParams, samples = 480): MeterResult {
     dpMeter: dpTaps,
     qIdealFromDp: (A2 / Math.sqrt(1 - Math.pow(beta, 4))) * Math.sqrt((2 * Math.max(0, dpTaps)) / RHO),
     taps: [x[iUp], x[iT]],
-    minPressureAbs: P_ATM + pp[iMin],
+    minPressureAbs,
     pThroat,
     pThroatAbs,
     pOutlet,
     permanentLoss: (meterLossHead + convergentLossHead) * RHO * G,
     totalLoss: p.p1 - pOutlet - RHO * G * p.rise,
-    cavitating: P_ATM + pp[iMin] <= P_VAPOR_WATER,
+    qActual,
+    choked,
+    cavitating,
     sigma,
     qCavitation: qCav,
     fPipe,
@@ -405,6 +484,7 @@ export function tankRate(p: TankParams, h: number): number {
  * Returns the time to drain to the hole as well.
  */
 export function singleHoleLevel(p: TankParams, h0: number, zHole: number, t: number): { h: number; tDrain: number } {
+  if (h0 <= zHole) return { h: h0, tDrain: 0 };
   const c = ORIFICE_COEFFS[p.orifice];
   const k = ((c.Cv * c.Cc * p.d * p.d) / (p.DT * p.DT)) * Math.sqrt(G / 2);
   const s0 = Math.sqrt(Math.max(0, h0 - zHole));
@@ -461,19 +541,15 @@ export interface SiphonState {
   maxCrest: number;
 }
 
-function tubeLengths(s: SiphonParams, h: number) {
-  const up = Math.max(0, s.zCrest - s.zIn) + 0.1;
-  const down = Math.max(0, s.zCrest - s.zOut);
-  return { up, down, total: up + SIPHON_HORIZONTAL + down, h };
+function tubeLengths(zIn: number, zCrest: number, zOut: number) {
+  const up = Math.max(0, zCrest - zIn) + 0.1;
+  const down = Math.max(0, zCrest - zOut);
+  return { up, down, total: up + SIPHON_HORIZONTAL + down };
 }
 
-/** Steady siphon at water level h: v from the energy equation, crest pressure from Bernoulli. */
-export function siphonState(s: SiphonParams, h: number): SiphonState {
+function evalFlowingSiphon(s: SiphonParams, h: number, zCrest: number) {
   const head = h - s.zOut;
-  const lens = tubeLengths(s, h);
-  if (head <= 0 || h <= s.zIn) {
-    return { v: 0, q: 0, pCrest: P_ATM - RHO * G * (s.zCrest - h), kTotal: 0, f: 0, broken: false, maxCrest: s.zCrest };
-  }
+  const lens = tubeLengths(s.zIn, zCrest, s.zOut);
   let v = Math.sqrt(2 * G * head);
   let f = 0;
   let kTotal = 0;
@@ -493,8 +569,61 @@ export function siphonState(s: SiphonParams, h: number): SiphonState {
     kUp = SIPHON_K_ENTRANCE + SIPHON_K_BEND + (f * (lens.up + SIPHON_HORIZONTAL / 2)) / s.d;
   }
   // Energy from the free surface to the crest: p_c = p_atm − ρg(z_c − h) − ½ρv²(1 + K_up)
-  const pCrest = P_ATM - RHO * G * (s.zCrest - h) - 0.5 * RHO * v * v * (1 + kUp);
-  const maxCrest = h + (P_ATM - P_VAPOR_WATER - 0.5 * RHO * v * v * (1 + kUp)) / (RHO * G);
+  const pCrest = P_ATM - RHO * G * (zCrest - h) - 0.5 * RHO * v * v * (1 + kUp);
+  return { v, f, kTotal, pCrest };
+}
+
+/**
+ * Highest crest height above the tank floor that avoids vapour lock (p_crest > P_VAPOR_WATER),
+ * independent of the current zCrest slider setting.
+ * For real flow with h > zOut, 0 < ½ρv²(1+K_up) < ρg(h − zOut) brackets maxCrest strictly
+ * between the ideal frictionless limit zOut + h_baro and the static barometric limit h + h_baro.
+ */
+function computeSiphonMaxCrest(s: SiphonParams, h: number): number {
+  const baroHead = (P_ATM - P_VAPOR_WATER) / (RHO * G);
+  if (h <= s.zOut) return h + baroHead;
+  if (s.model === 'ideal') return s.zOut + baroHead;
+  let lo = s.zOut + baroHead;
+  let hi = h + baroHead;
+  for (let i = 0; i < 60; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (evalFlowingSiphon(s, h, mid).pCrest > P_VAPOR_WATER) lo = mid;
+    else hi = mid;
+  }
+  return 0.5 * (lo + hi);
+}
+
+/** Steady siphon at water level h: v from the energy equation, crest pressure from Bernoulli. */
+export function siphonState(s: SiphonParams, h: number): SiphonState {
+  // Water at or below the tube inlet: air enters and empties the siphon (tube at p_atm)
+  if (h <= s.zIn) {
+    return {
+      v: 0,
+      q: 0,
+      pCrest: P_ATM,
+      kTotal: 0,
+      f: 0,
+      broken: false,
+      maxCrest: computeSiphonMaxCrest(s, s.zIn),
+    };
+  }
+  const head = h - s.zOut;
+  // Outlet at or above the tank water surface: no driving head (hydrostatic if primed, unless crest cavitates)
+  if (head <= 0) {
+    const pStatic = P_ATM - RHO * G * (s.zCrest - h);
+    const broken = pStatic <= P_VAPOR_WATER;
+    return {
+      v: 0,
+      q: 0,
+      pCrest: broken ? P_VAPOR_WATER : pStatic,
+      kTotal: 0,
+      f: 0,
+      broken,
+      maxCrest: computeSiphonMaxCrest(s, h),
+    };
+  }
+  const { v, f, kTotal, pCrest } = evalFlowingSiphon(s, h, s.zCrest);
+  const maxCrest = computeSiphonMaxCrest(s, h);
   const broken = pCrest <= P_VAPOR_WATER;
   const a = (Math.PI * s.d * s.d) / 4;
   return broken
