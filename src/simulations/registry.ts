@@ -21,6 +21,7 @@ import { BlackHoleGeodesicsLab } from './black-hole-geodesics';
 import { FaradayRlcLab } from './faraday-rlc';
 import { ElectrostaticsPoissonLab } from './electrostatics-poisson';
 import { IsingModelLab } from './ising-model';
+import { OrbitalMechanicsLab } from './orbital-mechanics';
 
 export const SIMULATIONS: SimulationEntry[] = [
   {
@@ -1680,6 +1681,85 @@ export const SIMULATIONS: SimulationEntry[] = [
             'In Correlations & Quench, click "Quench T = ∞ → 1.35" and watch Domain Scale ξ_dom and G(r) grow, then click "Equilibrate at T_c". You can also paint a −1 droplet inside an ordered +1 sea!',
           takeaway:
             'Quenching from disorder below T_c forms a labyrinth of domains whose curved walls straighten by surface tension (ξ_dom grows with time and G(r) plateaus toward m₀²). At T_c, the time-averaged cyan G(r) follows the dashed r^(−1/4) power law at short range (within ~3% out to r ≈ 4), then bends above it (+10% by r = 16) because correlations wrap around the periodic 128-site lattice.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'orbital-mechanics',
+    title: 'Orbital Mechanics: Kepler Orbits, Transfers & Lagrange Points',
+    subtitle:
+      'Exact two-body orbits, Hohmann transfers with real launch windows, and the restricted three-body problem: Trojans, horseshoes and a Jupiter slingshot.',
+    domain: 'relativity',
+    level: 'HS / University',
+    status: 'ready',
+    phase: 'Phase 12',
+    tags: ['Kepler’s Laws', 'Hohmann Transfer', 'Lagrange Points', 'Gravity Assist'],
+    equationPreview:
+      'v^2 = GM\\left(\\frac{2}{r} - \\frac{1}{a}\\right), \\quad T^2 = \\frac{4\\pi^2}{GM}\\,a^3',
+    summary:
+      'Launch planets and comets around the Sun and verify all three of Kepler’s laws, fly a Hohmann transfer to Mars or Jupiter through a real launch window, and explore Lagrange points, Trojan asteroids and a gravity assist in the circular restricted three-body problem.',
+    component: OrbitalMechanicsLab,
+    theory: {
+      overview:
+        'Newton’s inverse-square gravity makes every two-body orbit a conic section with the Sun at one focus: a circle, ellipse, parabola or hyperbola, depending on whether the orbital energy ε = v²/2 − GM/r is negative or not. Conservation of angular momentum gives Kepler’s second law (equal areas in equal times), and the energy fixes the semi-major axis, which gives the third law T² ∝ a³. Spacecraft change orbits with short engine burns; the cheapest way between two circular orbits is the half-ellipse Hohmann transfer, which only works when the target planet is in the right place at launch. Add a second massive body and the motion is no longer solvable in closed form: in the frame rotating with the two primaries, five Lagrange points balance gravity against the centrifugal force, and the Jacobi constant replaces energy as the conserved quantity.',
+      equations: [
+        {
+          label: 'Vis-Viva & Kepler’s Third Law',
+          latex:
+            'v^2 = GM\\left(\\frac{2}{r} - \\frac{1}{a}\\right), \\qquad T^2 = \\frac{4\\pi^2}{GM}\\,a^3',
+          explanation:
+            'Speed at distance r depends only on the semi-major axis a. In AU, years and solar masses GM_sun = 4π² AU³/yr², so T² = a³ exactly: Earth has a = 1 AU and T = 1 yr. An object launched sideways at k = v₀/v_circ escapes (ε ≥ 0) once k ≥ √2.',
+        },
+        {
+          label: 'Equal Areas & the Runge–Lenz Vector',
+          latex:
+            '\\frac{dA}{dt} = \\frac{h}{2} = \\text{const}, \\qquad \\vec{A} = \\vec{v} \\times \\vec{h} - GM\\,\\hat{r}, \\quad e = \\frac{|\\vec{A}|}{GM}',
+          explanation:
+            'The specific angular momentum h = r × v is conserved, so the line from the Sun sweeps equal areas in equal times. The Runge–Lenz vector is also conserved for a pure 1/r² force: it points at perihelion, so Newtonian orbits never precess.',
+        },
+        {
+          label: 'Hohmann Transfer',
+          latex:
+            '\\Delta v_1 = \\sqrt{\\tfrac{GM}{r_1}}\\left(\\sqrt{\\tfrac{2r_2}{r_1 + r_2}} - 1\\right), \\quad \\Delta v_2 = \\sqrt{\\tfrac{GM}{r_2}}\\left(1 - \\sqrt{\\tfrac{2r_1}{r_1 + r_2}}\\right), \\quad t_H = \\pi\\sqrt{\\tfrac{(r_1 + r_2)^3}{8GM}}',
+          explanation:
+            'Burn 1 puts the craft on an ellipse touching both orbits; burn 2 circularizes at the far side after half an orbit. The target must lead Earth by φ = π − n₂ t_H at launch (n₂ is its angular speed), and that geometry repeats once per synodic period.',
+        },
+        {
+          label: 'Restricted Three-Body Problem (Rotating Frame)',
+          latex:
+            '\\ddot{x} - 2\\dot{y} = \\frac{\\partial \\Omega}{\\partial x}, \\quad \\ddot{y} + 2\\dot{x} = \\frac{\\partial \\Omega}{\\partial y}, \\quad \\Omega = \\frac{x^2 + y^2}{2} + \\frac{1-\\mu}{r_1} + \\frac{\\mu}{r_2}, \\quad C = 2\\Omega - v^2',
+          explanation:
+            'Units: separation 1, total mass 1, one orbit = 2π. The Coriolis terms −2ẏ and +2ẋ and the centrifugal term in Ω create five equilibria. The Jacobi constant C is conserved and confines motion to the region 2Ω ≥ C. L4 and L5 are stable only when μ < μ_c = (1 − √(23/27))/2 ≈ 0.0385 (Routh’s criterion).',
+        },
+      ],
+      assumptions: [
+        'Kepler’s Laws and Hohmann Transfer treat the Sun as a fixed point mass with GM = 4π² AU³/yr² and ignore the planets’ own mass, so T² = a³ holds exactly. Orbits are propagated with the exact universal-variable (Stumpff-function) solution of the two-body problem, so energy, angular momentum and the Runge–Lenz direction stay constant to round-off (~10⁻¹³ relative over 10 orbits).',
+        'Hohmann transfers use circular, coplanar planetary orbits and instantaneous burns, and only the Sun’s gravity: Δv is the change in heliocentric velocity. A real mission also has to climb out of Earth’s gravity and be captured at the target, which adds to these numbers.',
+        'The three-body scenarios use the circular restricted problem: two primaries on circular orbits and massless test particles. Trajectories are integrated with adaptive Dormand–Prince 5(4) steps (tolerance 10⁻¹¹); the Jacobi constant drifts by ~10⁻¹¹ on stable runs and up to ~10⁻⁸ on unstable or close-encounter runs, as the drift card shows.',
+        'The slingshot is set up at closest approach (0.006 Jupiter orbit radii ≈ 4.7 million km, about 65 Jupiter radii, passing behind Jupiter) and integrated backwards using the CR3BP’s time-reversal symmetry, so the forward run reproduces that encounter. Jupiter’s orbit is treated as circular, so the Sun–Jupiter Jacobi constant (Tisserand parameter) is exactly conserved.',
+      ],
+      experiments: [
+        {
+          title: 'Kepler’s Three Laws',
+          prompt:
+            'In Kepler’s Laws, run the Mercury preset, then the Comet (e = 0.90). Watch the shaded sectors and the speed curve below. Then try different r₀ and k and read the Period card, and push k to √2.',
+          takeaway:
+            'Every shaded sector takes T/12 and has the same area (dA/dt = h/2), so the comet races through perihelion: at e = 0.90 it moves (1 + e)/(1 − e) = 19 times faster there than at aphelion. Every bound orbit gives T²/a³ = 1.0000 yr²/AU³, the same line the real planets follow on the right. At k = √2 the orbit opens into a parabola and never returns.',
+        },
+        {
+          title: 'Launch Windows to Mars',
+          prompt:
+            'In Hohmann Transfer, let auto-launch fly Earth → Mars. Then turn auto-launch off, press Reset, and fire Launch Now well before the window. Compare Venus and Jupiter.',
+          takeaway:
+            'Earth → Mars costs Δv₁ = 2.95 + Δv₂ = 2.65 km/s and takes 259 days, and Mars must lead Earth by 44.3° at launch; the geometry repeats every 780 days (the synodic period). Launch early and the craft still reaches Mars’s orbit after 259 days, but Mars isn’t there. Jupiter needs 8.79 + 5.64 km/s and 998 days; Venus needs two retrograde burns (−2.50, −2.71 km/s) with Venus 54° behind Earth.',
+        },
+        {
+          title: 'Lagrange Points, Trojans & a Slingshot',
+          prompt:
+            'In Three-Body, watch the Jupiter Trojans in the rotating frame, then drag log₁₀ μ past −1.41. Try Horseshoe Orbits and the L1 Saddle. Finally run Jupiter Slingshot in the inertial frame and watch the plot.',
+          takeaway:
+            'Below Routh’s limit μ_c = 0.0385 the Trojans trace tadpole loops around L4 (all 28 stay for Sun–Jupiter and Earth–Moon); above it the swarm scatters within a few orbits. Horseshoe orbits sweep from 22° to 338° around the orbit and turn back without nearing the planet, and a particle balanced at L1 falls away within about half an orbit. In the slingshot, passing behind Jupiter raises the craft’s heliocentric orbit from a = 4.1 AU to 13.5 AU, while ε − h = −C/2 stays fixed: the energy comes from Jupiter’s orbital motion.',
         },
       ],
     },

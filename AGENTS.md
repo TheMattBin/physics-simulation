@@ -60,7 +60,8 @@ src/
     ├── black-hole-geodesics/ # Tier 2: Schwarzschild timelike & null geodesics — precession, ISCO, horizon plunge & Einstein rings
     ├── faraday-rlc/        # Tier 1: Faraday dipole induction, Lenz braking, superconducting levitation, AC/DC generator & RLC resonance
     ├── electrostatics-poisson/ # Tier 2: 2D variable-ε Poisson SOR solver — equipotentials, dielectric capacitor, method of images & Faraday cage
-    └── ising-model/        # Tier 2: 2D Ising ferromagnet (Metropolis & Wolff MC) vs exact Onsager T_c, hysteresis & correlations
+    ├── ising-model/        # Tier 2: 2D Ising ferromagnet (Metropolis & Wolff MC) vs exact Onsager T_c, hysteresis & correlations
+    └── orbital-mechanics/  # Tier 1: Exact Kepler (universal-variable) orbits, Hohmann launch windows, CR3BP Lagrange points, Trojans & slingshot
 ```
 
 ## How to Add a New Simulation
