@@ -346,7 +346,8 @@ export function computeTwinLightSignals(prof: TwinTrajectoryProfile): LightSigna
   // 1. Signals from Twin A (x = 0, τ_A = t_emit) -> Twin B:
   // Photon follows x_γ(t) = t − t_emit; intersects x_B(t) where f(t) = (t − t_emit) − x_B(t) = 0.
   // Since df/dt = 1 − β_B(t) > 0 strictly, the intersection is unique and exact!
-  for (let tEmit = step; tEmit < prof.totalCoordTime - 1e-6; tEmit += step) {
+  // `<=` includes the flash emitted at the reunion, so the counts equal the twins' ages
+  for (let tEmit = step; tEmit <= prof.totalCoordTime + 1e-6; tEmit += step) {
     let tHit: number;
     if (prof.config.mode === 'instant') {
       // Outbound intersection if tEmit <= tHalf*(1 - beta): t - tEmit = beta*t => t = tEmit / (1 - beta)
@@ -379,7 +380,7 @@ export function computeTwinLightSignals(prof: TwinTrajectoryProfile): LightSigna
 
   // 2. Signals from Twin B (at proper times τ_B = k·step) -> Twin A (x = 0):
   // Left-going photon from (x_B(t_emit), t_emit) hits x = 0 at t_hit = t_emit + x_B(t_emit).
-  for (let tauEmit = step; tauEmit < prof.totalTwinProperTime - 1e-6; tauEmit += step) {
+  for (let tauEmit = step; tauEmit <= prof.totalTwinProperTime + 1e-6; tauEmit += step) {
     const tEmit = coordTimeAtTwinProperTime(prof, tauEmit);
     const st = sampleTwinTrajectory(prof, tEmit);
     const tHit = tEmit + st.x;
@@ -463,6 +464,14 @@ export function solveBarnPole(cfg: BarnPoleConfig): BarnPoleSolution {
     rightDoorEventSPrime,
     doorTimeGapSPrimeM: leftDoorEventSPrime.ct - rightDoorEventSPrime.ct,
   };
+}
+
+/**
+ * Half-width (m) of the ct / ct′ window to animate and scrub. The S′ door events sit at
+ * ct′ = ±γβL_barn/2, which can exceed the default ±14 m at high β or with a long barn.
+ */
+export function barnPoleTimeSpanM(sol: BarnPoleSolution): number {
+  return Math.max(14, 0.5 * Math.abs(sol.doorTimeGapSPrimeM) + 2);
 }
 
 /**

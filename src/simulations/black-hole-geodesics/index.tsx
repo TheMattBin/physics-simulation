@@ -34,6 +34,11 @@ import {
 
 const PLOT_CAP = 260;
 
+// Default rosette: released from rest at apoapsis r₀ = 10 r_s, so Ẽ = √V_eff(r₀; ℓ) exactly
+const ROSETTE_R0 = 10.0;
+const ROSETTE_ELL = 2.15;
+const ROSETTE_ENERGY = Math.sqrt(effectivePotential(ROSETTE_R0, ROSETTE_ELL));
+
 type OrbitPresetId = 'mercury-rosette' | 'isco-edge' | 'zoom-whirl' | 'plunge-capture';
 
 const ORBIT_PRESETS: {
@@ -43,7 +48,13 @@ const ORBIT_PRESETS: {
   ell: number;
   energy: number;
 }[] = [
-  { id: 'mercury-rosette', label: 'Precessing Rosette', r0: 10.0, ell: 2.15, energy: 0.964 },
+  {
+    id: 'mercury-rosette',
+    label: 'Precessing Rosette',
+    r0: ROSETTE_R0,
+    ell: ROSETTE_ELL,
+    energy: ROSETTE_ENERGY,
+  },
   {
     id: 'isco-edge',
     label: 'ISCO Circular (3 r_s)',
@@ -62,9 +73,9 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
   const [speed, setSpeed] = useState(1);
 
   // 1. Orbit controls
-  const [r0, setR0] = useState(10.0);
-  const [ell, setEll] = useState(2.15);
-  const [energy, setEnergy] = useState(0.964);
+  const [r0, setR0] = useState(ROSETTE_R0);
+  const [ell, setEll] = useState(ROSETTE_ELL);
+  const [energy, setEnergy] = useState(ROSETTE_ENERGY);
   const [showNewtonTwin, setShowNewtonTwin] = useState(true);
 
   // 2. Plunge controls
@@ -108,12 +119,15 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
     () => tracePhotonGeodesic(testImpactB, 12.5, 13.5),
     [testImpactB],
   );
+  // Read by drawNow through a ref so dragging b doesn't remount the RAF loop
+  const highlightRayRef = useRef(highlightRay);
+  highlightRayRef.current = highlightRay;
 
   // Mutable simulation runtime
   const runtimeRef = useRef({
-    particle: createTimelikeParticle(10.0, 2.15, 0.964, true),
+    particle: createTimelikeParticle(ROSETTE_R0, ROSETTE_ELL, ROSETTE_ENERGY, true),
     trail: [] as number[],
-    newton: createNewtonianTwin(createTimelikeParticle(10.0, 2.15, 0.964, true)),
+    newton: createNewtonianTwin(createTimelikeParticle(ROSETTE_R0, ROSETTE_ELL, ROSETTE_ENERGY, true)),
     newtonTrail: [] as number[],
     prevVr: -0.01,
     periapsisAngles: [] as number[],
@@ -174,7 +188,7 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
 
   // Seed initial trails on mount
   useEffect(() => {
-    resetOrbit(10.0, 2.15, 0.964);
+    resetOrbit(ROSETTE_R0, ROSETTE_ELL, ROSETTE_ENERGY);
     resetPlunge(7.0);
   }, [resetOrbit, resetPlunge]);
 
@@ -207,7 +221,11 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
               }
             }
             rt.prevVr = p.vr;
-            rt.maxHamErr = Math.max(rt.maxHamErr, timelikeHamiltonianError(p));
+            // Track the invariant only outside the horizon: the final step into the
+            // r → 0 singularity clamp is not a meaningful conservation test
+            if (p.status === 'orbiting') {
+              rt.maxHamErr = Math.max(rt.maxHamErr, timelikeHamiltonianError(p));
+            }
 
             const x = p.r * Math.cos(p.phi);
             const y = p.r * Math.sin(p.phi);
@@ -276,14 +294,14 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
         width,
         height,
         beamRays,
-        highlightRay,
+        highlightRayRef.current,
         lc.srcOffset.x,
         lc.srcOffset.y,
         rt.wavefrontPhase,
       );
     }
     ctx.restore();
-  }, [beamRays, highlightRay]);
+  }, [beamRays]);
 
   useEffect(() => {
     let rafId = 0;
@@ -354,6 +372,13 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
   const pr = rt.plungeProbe;
   const lensSol = solveEinsteinLens(Math.hypot(srcOffset.x, srcOffset.y));
   const minEnergyAtR0 = Math.sqrt(Math.max(0.01, effectivePotential(r0, ell)));
+  const energySliderMin = Math.max(0.88, Math.floor(minEnergyAtR0 * 1000) / 1000);
+  // Small r₀ with large ℓ puts the barrier top above 1.04, so widen the range to keep it usable
+  const energySliderMax = Math.max(
+    1.04,
+    Math.ceil(Math.max(energySliderMin + 0.06, energy) * 100) / 100,
+  );
+  const fmtMag = (mu: number) => (Number.isFinite(mu) ? mu.toFixed(2) : '∞');
 
   const pillBtn = (active: boolean) =>
     `rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
@@ -414,6 +439,7 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
           className="h-[490px] w-full touch-none select-none sm:h-[530px]"
         />
       }
@@ -537,9 +563,13 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
               />
               <MetricCard
                 label="Lens Magnification μ"
-                value={`${lensSol.totalMag.toFixed(2)}×`}
+                value={Number.isFinite(lensSol.totalMag) ? `${fmtMag(lensSol.totalMag)}×` : '∞'}
                 color="#34d399"
-                sublabel={`μ₊=${lensSol.magPlus.toFixed(2)} · μ₋=${lensSol.magMinus.toFixed(2)}`}
+                sublabel={
+                  Number.isFinite(lensSol.totalMag)
+                    ? `μ₊=${fmtMag(lensSol.magPlus)} · μ₋=${fmtMag(lensSol.magMinus)}`
+                    : 'Point source on axis → Einstein ring'
+                }
               />
             </>
           )}
@@ -606,8 +636,8 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
               <ParameterSlider
                 label="Specific Energy Ẽ = E / mc²"
                 value={energy}
-                min={Math.max(0.88, Math.floor(minEnergyAtR0 * 1000) / 1000)}
-                max={1.04}
+                min={energySliderMin}
+                max={energySliderMax}
                 step={0.002}
                 precision={3}
                 hint="Ẽ < 1 bound orbit · Ẽ = 1 parabolic · Ẽ > 1 hyperbolic scatter"
@@ -695,7 +725,7 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => setTestImpactB(2.602)}
+                  onClick={() => setTestImpactB(2.6)}
                   className={pillBtn(false)}
                 >
                   Skim Photon Sphere (2.60 r_s)

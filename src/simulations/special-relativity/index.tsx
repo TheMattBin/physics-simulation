@@ -18,6 +18,7 @@ import {
 import {
   MUON_LIFETIME_US,
   ONE_G_LY_PER_YR2,
+  barnPoleTimeSpanM,
   buildTwinProfile,
   classifyInterval,
   computeMuonTheory,
@@ -122,7 +123,6 @@ export function SpecialRelativityLab({ meta }: { meta: SimulationEntry }) {
     muonEmitted: 0,
     muonSeaHits: 0,
     muonDecayed: 0,
-    countedIds: new Set<number>(),
     sandboxTime: 0,
   });
 
@@ -135,14 +135,13 @@ export function SpecialRelativityLab({ meta }: { meta: SimulationEntry }) {
   const resetCurrent = useCallback(() => {
     const rt = simClockRef.current;
     rt.twinTimeYr = 0;
-    rt.barnCtM = -14;
+    rt.barnCtM = -barnPoleTimeSpanM(solveBarnPole(barnCfgRef.current));
     rt.muonSimUs = 0;
     rt.muonSpawnCursorUs = 0;
     rt.muons = [];
     rt.muonEmitted = 0;
     rt.muonSeaHits = 0;
     rt.muonDecayed = 0;
-    rt.countedIds.clear();
     rt.sandboxTime = 0;
     buffers.ageA.clear();
     buffers.ageB.clear();
@@ -167,8 +166,9 @@ export function SpecialRelativityLab({ meta }: { meta: SimulationEntry }) {
           buffers.earthSimNow.push(st.earthSimultaneousTime);
         }
       } else if (sc === 'barn-pole') {
+        const span = barnPoleTimeSpanM(solveBarnPole(barnCfgRef.current));
         rt.barnCtM += dtReal * 5.2;
-        if (rt.barnCtM > 14) rt.barnCtM = -14;
+        if (rt.barnCtM > span) rt.barnCtM = -span;
       } else if (sc === 'muon') {
         const cfg = muonCfgRef.current;
         const th = computeMuonTheory(cfg);
@@ -184,6 +184,7 @@ export function SpecialRelativityLab({ meta }: { meta: SimulationEntry }) {
             xFrac: 0.08 + u1 * 0.84,
             properLifetimeUs: -MUON_LIFETIME_US * Math.log(u2),
             spawnedAtSimUs: rt.muonSpawnCursorUs,
+            counted: false,
           });
           rt.muonEmitted++;
           rt.muonSpawnCursorUs += 1.25;
@@ -191,12 +192,12 @@ export function SpecialRelativityLab({ meta }: { meta: SimulationEntry }) {
 
         // Update tallies & prune old muons
         for (const m of rt.muons) {
-          if (rt.countedIds.has(m.id)) continue;
+          if (m.counted) continue;
           const ageUs = rt.muonSimUs - m.spawnedAtSimUs;
           const zDecay = cfg.altitudeKm - m.properLifetimeUs * th.gamma * th.speedKmPerUs;
           const finishUs = zDecay <= 0 ? th.earthTransitUs : (cfg.altitudeKm - zDecay) / th.speedKmPerUs;
           if (ageUs >= finishUs) {
-            rt.countedIds.add(m.id);
+            m.counted = true;
             if (zDecay <= 0) rt.muonSeaHits++;
             else rt.muonDecayed++;
           }
@@ -317,6 +318,7 @@ export function SpecialRelativityLab({ meta }: { meta: SimulationEntry }) {
   const twinProf = buildTwinProfile(twinCfg);
   const twinState = sampleTwinTrajectory(twinProf, rt.twinTimeYr);
   const barnSol = solveBarnPole(barnCfg);
+  const barnSpan = barnPoleTimeSpanM(barnSol);
   const muonTh = computeMuonTheory(muonCfg);
   const ds2 = invariantIntervalSq(sandbox.e1, sandbox.e2);
   const dsKind = classifyInterval(ds2, 0.08);
@@ -378,6 +380,7 @@ export function SpecialRelativityLab({ meta }: { meta: SimulationEntry }) {
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
           className="h-[500px] w-full touch-none select-none sm:h-[540px]"
         />
       }
@@ -685,8 +688,8 @@ export function SpecialRelativityLab({ meta }: { meta: SimulationEntry }) {
               <ParameterSlider
                 label={barnCfg.activeFrame === 'primary' ? 'Scrub Time ct' : "Scrub Time ct'"}
                 value={rt.barnCtM}
-                min={-14}
-                max={14}
+                min={-barnSpan}
+                max={barnSpan}
                 step={0.1}
                 unit=" m"
                 precision={1}
