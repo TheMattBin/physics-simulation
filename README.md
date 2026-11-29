@@ -48,6 +48,8 @@ A sleek, dark-mode interactive physics laboratory built for high school and univ
   Interactive Minkowski spacetime laboratory covering the Twin Paradox (instantaneous and exact Rindler hyperbolic proper acceleration with periodic Doppler light-pulse exchange and simultaneity slices), the Barn & Pole paradox in switchable Barn vs. Pole rest frames, cosmic-ray atmospheric muon survival (time dilation vs. length contraction), and a draggable spacetime-interval & velocity-addition sandbox.
 - **Relativity & Astrophysics — Black Hole Orbits, Photon Sphere & Gravitational Lensing**
   Exact Schwarzschild geodesic solver in proper time and affine parameter: massive rosette orbits with live effective potential `V_eff(r)`, ISCO cliff (`r = 3 r_s`), and Newtonian `1/r²` comparison twin; horizon plunge comparing finite astronaut proper time `r(τ)` against distant coordinate time freeze `r(t)` and Doppler/gravitational redshift; and null photon geodesics showing the `2.598 r_s` black hole shadow, photon-sphere windings, and an interactive Einstein-ring gravitational lensing sky.
+- **Relativity & Astrophysics — Orbital Mechanics: Kepler Orbits, Transfers & Lagrange Points**
+  Exact universal-variable two-body orbits that check all three of Kepler's laws (equal-area sectors, `T² = a³` against real planet data, escape at `√2·v_circ`), Hohmann transfers to Venus, Mars and Jupiter with real launch windows and Δv budgets, and the circular restricted three-body problem: zero-velocity curves, Trojan tadpoles vs. Routh's limit, horseshoe orbits, the L1 saddle and a Jupiter gravity assist that conserves the Jacobi constant.
 
 ## Local Development
 
