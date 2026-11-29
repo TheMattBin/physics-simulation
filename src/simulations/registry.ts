@@ -1873,7 +1873,7 @@ export const SIMULATIONS: SimulationEntry[] = [
         {
           label: 'Flow Meters (ISO 5167)',
           latex:
-            '\\begin{gathered} Q = \\frac{C\\,A_2}{\\sqrt{1-\\beta^4}}\\sqrt{\\frac{2\\,\\Delta p}{\\rho}}, \\qquad \\beta = \\frac{D_2}{D_1} \\\\ \\frac{\\Delta\\varpi}{\\Delta p} = \\frac{\\sqrt{1-\\beta^4(1-C^2)} - C\\beta^2}{\\sqrt{1-\\beta^4(1-C^2)} + C\\beta^2} \;\; \\text{(orifice)} \\end{gathered}',
+            '\\begin{gathered} Q = \\frac{C\\,A_2}{\\sqrt{1-\\beta^4}}\\sqrt{\\frac{2\\,\\Delta p}{\\rho}}, \\qquad \\beta = \\frac{D_2}{D_1} \\\\ \\frac{\\Delta\\varpi}{\\Delta p} = \\frac{\\sqrt{1-\\beta^4(1-C^2)} - C\\beta^2}{\\sqrt{1-\\beta^4(1-C^2)} + C\\beta^2} \\;\\; \\text{(orifice)} \\end{gathered}',
           explanation:
             'The discharge coefficient C corrects ideal Bernoulli: about 0.984 for a cast Venturi but only about 0.61 for an orifice plate (Reader-Harris/Gallagher equation), because the jet contracts to a vena contracta. Most of the orifice pressure drop is never recovered (the Borda–Carnot loss Δϖ), whereas a Venturi’s gentle diffuser gives most of it back.',
         },
@@ -1887,14 +1887,14 @@ export const SIMULATIONS: SimulationEntry[] = [
         {
           label: 'Reynolds Number, Poiseuille & Darcy–Weisbach',
           latex:
-            '\\begin{gathered} \\text{Re} = \\frac{\\rho V D}{\\mu}, \\qquad \\frac{\\Delta p}{L} = f\\,\\frac{\\rho V^2}{2D} \\\\ f = \\frac{64}{\\text{Re}} \;(\\text{laminar}), \\qquad \\frac{1}{\\sqrt f} = -2\\log_{10}\\!\\left(\\frac{\\varepsilon}{3.7D} + \\frac{2.51}{\\text{Re}\\sqrt f}\\right) \\end{gathered}',
+            '\\begin{gathered} \\text{Re} = \\frac{\\rho V D}{\\mu}, \\qquad \\frac{\\Delta p}{L} = f\\,\\frac{\\rho V^2}{2D} \\\\ f = \\frac{64}{\\text{Re}} \\;(\\text{laminar}), \\qquad \\frac{1}{\\sqrt f} = -2\\log_{10}\\!\\left(\\frac{\\varepsilon}{3.7D} + \\frac{2.51}{\\text{Re}\\sqrt f}\\right) \\end{gathered}',
           explanation:
             'Below Re ≈ 2300 the flow is laminar, with a parabolic profile (centre-line speed 2V) and the exact Hagen–Poiseuille drop Δp = 8μLQ/πR⁴. Above about 4000 it is turbulent: the profile is blunt and the friction factor follows the Colebrook equation, which depends on the wall roughness ε. In between, the flow switches back and forth in turbulent puffs.',
         },
       ],
       assumptions: [
         'Water at 20 °C (ρ = 998.2 kg/m³, μ = 1.002 mPa·s, vapour pressure 2.34 kPa) and steady, incompressible flow. The meter model is one-dimensional: one speed per cross-section, uniform across it. Tracer particles move in slow motion (the inlet shown at 0.22 m/s), but their speed ratios follow continuity exactly.',
-        'Real Venturi: as-cast ISO 5167-4 discharge coefficient C = 0.984 (ISO range 2·10⁵ ≤ Re ≤ 2·10⁶), a 21° convergent, and a 7° diffuser with Gibson’s loss coefficient 0.14 on (v_throat − v₂)²/2g. Pipe friction uses Darcy–Weisbach with Colebrook for commercial steel (ε = 45 μm). The ideal model drops every loss and has C = 1.',
+        'Real Venturi: as-cast ISO 5167-4 discharge coefficient C = 0.984 (ISO range 2·10⁵ ≤ Re ≤ 2·10⁶), a 21° convergent, and a 7° diffuser with Gibson’s loss coefficient 0.14 on (v_throat − v₂)²/2g. Pipe friction uses Darcy–Weisbach with Colebrook for commercial steel (ε = 45 μm). The ideal model treats either meter by Bernoulli alone: C = 1, no jet contraction and no losses.',
         'Orifice plate: Reader-Harris/Gallagher C for corner taps (ISO 5167-2, nominally Re ≥ 5000). The vena contracta (taken 0.5 D downstream) follows from C, and the Borda–Carnot loss from it reproduces the ISO permanent-loss formula. The pressure recovery up to 6 D is drawn as a smooth curve. Beyond the cavitation point, where the throat reaches vapour pressure, the 1D model no longer applies and the flow would choke.',
         'Tanks drain quasi-steadily (the tank area is much larger than the hole), with C_v = 0.98 and C_c = 0.62 for a sharp hole, and are integrated with RK4 (exact for one hole). Jets fly as projectiles without air drag. The siphon has entrance (K = 0.5) and two bend (K = 0.3) losses plus friction in a smooth tube, and fails when the crest reaches vapour pressure.',
         'Viscous scenario: fully developed flow in a straight round pipe. Laminar friction is exact. Turbulent friction follows Colebrook, and the mean turbulent profile is a power law with n = 1/√f. Between Re 2300 and 4000, f is interpolated and the dye shows random puffs. The dye’s turbulent mixing is drawn with an illustrative random-walk model, not a turbulence simulation.',
@@ -1905,7 +1905,7 @@ export const SIMULATIONS: SimulationEntry[] = [
           prompt:
             'In Venturi & Orifice Meters, start with the Venturi Meter preset and watch the piezometer at the throat. Switch to Ideal Bernoulli, then to Orifice Plate. Finally raise Q until the throat cavitates.',
           takeaway:
-            'At 10 L/s in a 100 mm pipe, the 50 mm throat speeds the water from 1.27 to 5.09 m/s, and the throat column drops 1.24 m (12.1 kPa) in the ideal case. The real Venturi reads 12.5 kPa (C = 0.984) and loses only about 8 % of it for good. The orifice reads 33 kPa for the same flow (C = 0.606) but never recovers 73 % of it. Near 32 L/s the throat reaches vapour pressure and the water boils.',
+            'At 10 L/s in a 100 mm pipe, the 50 mm throat speeds the water from 1.27 to 5.09 m/s, and the throat column drops 1.24 m (12.1 kPa) in the ideal case. The real Venturi reads 12.5 kPa (C = 0.984) and loses only about 9 % of it for good. The orifice reads 33 kPa for the same flow (C = 0.606) but never recovers 73 % of it. Near 32 L/s the throat reaches vapour pressure and the water boils.',
         },
         {
           title: 'Which Jet Goes Farthest?',

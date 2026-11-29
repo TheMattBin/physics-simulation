@@ -214,10 +214,11 @@ export function solveMeter(p: MeterParams, samples = 480): MeterResult {
   const L = METER_PIPE_LENGTH;
   const real = p.model === 'real';
 
+  // Ideal model: Bernoulli all the way (C = 1, no jet contraction, no loss) for either meter
   let C = 1;
   let Cc = 1;
-  if (p.kind === 'venturi') C = real ? VENTURI_C : 1;
-  else {
+  if (real && p.kind === 'venturi') C = VENTURI_C;
+  else if (real) {
     C = orificeC(beta, Re1, p.D1);
     Cc = contractionFromC(C, beta);
   }
@@ -276,12 +277,12 @@ export function solveMeter(p: MeterParams, samples = 480): MeterResult {
     fric.push(friction);
   }
 
-  // Meter losses. Orifice: Borda–Carnot from the vena contracta (an inviscid momentum loss, in
-  // both models). Real Venturi: 7° diffuser loss, plus a convergent loss calibrated so that the
-  // tap reading reproduces the ISO discharge coefficient (C already contains wall friction).
+  // Meter losses (real model). Orifice: Borda–Carnot from the vena contracta. Venturi: 7° diffuser
+  // loss, plus a convergent loss calibrated so that the tap reading reproduces the ISO discharge
+  // coefficient (C already contains the wall friction between the taps).
   let meterLossHead = 0;
   if (p.kind === 'venturi' && real) meterLossHead = (DIFFUSER_K * (vThroat - vOut) ** 2) / (2 * G);
-  if (p.kind === 'orifice') meterLossHead = ((vThroat - v1) ** 2) / (2 * G);
+  if (p.kind === 'orifice' && real) meterLossHead = ((vThroat - v1) ** 2) / (2 * G);
   const vt2 = (p.Q / A2) ** 2;
   const idealDpHead = (vt2 - v1 * v1) / (2 * G);
   const convergentLossHead =
@@ -301,7 +302,7 @@ export function solveMeter(p: MeterParams, samples = 480): MeterResult {
         const w = xi >= g.xd1 ? 1 : (vt2 - vi * vi) / (vt2 - vOut * vOut);
         local += meterLossHead * Math.max(0, Math.min(1, w));
       }
-    } else if (p.kind === 'orifice' && xi > g.xVc) {
+    } else if (p.kind === 'orifice' && real && xi > g.xVc) {
       const vv = vThroat * vThroat;
       const w = xi >= g.xRecover ? 1 : (vv - vi * vi) / (vv - v1 * v1);
       local += meterLossHead * Math.max(0, Math.min(1, w));
@@ -326,8 +327,10 @@ export function solveMeter(p: MeterParams, samples = 480): MeterResult {
   const sigma = (pThroatAbs - P_VAPOR_WATER) / (0.5 * RHO * vThroat * vThroat);
   // The dynamic part of the throat pressure drop scales as Q² (elevation does not):
   // p_t = p₁ − ρg z_t − kQ², so the throat reaches vapour pressure at Q = √((p_atm + p₁ − ρg z_t − p_v)/k)
-  const elev = RHO * G * z[iT];
-  const k = (p.p1 - elev - pThroat) / (p.Q * p.Q);
+  // Use the lowest-pressure point (normally the throat; further along it if friction or a rising
+  // pipe pull the pressure lower), the same point that decides whether the pipe cavitates
+  const elev = RHO * G * z[iMin];
+  const k = (p.p1 - elev - pp[iMin]) / (p.Q * p.Q);
   const qCav = k > 0 ? Math.sqrt(Math.max(0, P_ATM + p.p1 - elev - P_VAPOR_WATER) / k) : Infinity;
   const dpTaps = (hgl[iUp] - hgl[iT]) * RHO * G;
   return {
@@ -345,7 +348,7 @@ export function solveMeter(p: MeterParams, samples = 480): MeterResult {
     pThroat,
     pThroatAbs,
     pOutlet,
-    permanentLoss: meterLossHead * RHO * G,
+    permanentLoss: (meterLossHead + convergentLossHead) * RHO * G,
     totalLoss: p.p1 - pOutlet - RHO * G * p.rise,
     cavitating: P_ATM + pp[iMin] <= P_VAPOR_WATER,
     sigma,
@@ -418,6 +421,8 @@ export function stepTank(p: TankParams, h: number, dt: number): number {
   const k3 = f(h + 0.5 * dt * k2);
   const k4 = f(h + dt * k3);
   const lowest = Math.min(...p.holes);
+  // Water below every hole stays put; otherwise the level cannot drain past the lowest hole
+  if (h <= lowest) return h;
   return Math.max(lowest, h + (dt / 6) * (k1 + 2 * k2 + 2 * k3 + k4));
 }
 

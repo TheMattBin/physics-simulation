@@ -305,7 +305,7 @@ export function drawMeterScene(ctx: CanvasRenderingContext2D, width: number, hei
   infoBox(ctx, width - MARGIN_X - 300, 10, [
     { text: `Δh = ${(res.dpMeter / (RHO_WATER * G)).toFixed(3)} m  (Δp ${(res.dpMeter / 1000).toFixed(2)} kPa)`, color: '#e2e8f0' },
     { text: `Q = C·A₂√(2Δp/ρ)/√(1−β⁴), C = ${res.C.toFixed(3)}`, color: '#fde68a' },
-    { text: p.model === 'ideal' ? 'ideal Bernoulli: EGL stays level' : 'real: friction + meter losses', color: '#7dd3fc' },
+    { text: p.model === 'ideal' ? 'ideal Bernoulli (C = 1): EGL stays level' : 'real: friction + meter losses', color: '#7dd3fc' },
   ]);
 }
 
@@ -570,14 +570,15 @@ function drawSiphonPressurePanel(
   const rho = RHO_WATER;
   const v = st.broken ? 0 : st.v;
   const dyn = 0.5 * rho * v * v;
-  const perLen = st.f > 0 ? (st.f / s.d) * dyn : 0;
   // Rising leg (from the inlet up to the crest) and falling leg (crest down to the outlet)
   // Losses on the rising leg grow from the entrance value to whatever brings it to p_crest
   const lossIn = dyn * (1 + (st.kTotal > 0 ? SIPHON_K_ENTRANCE : 0));
   const lossCrest = P_ATM - rho * G * (s.zCrest - inp.h) - st.pCrest;
   const up = (z: number) =>
     (P_ATM - rho * G * (z - inp.h) - (lossIn + ((lossCrest - lossIn) * (z - s.zIn)) / Math.max(1e-9, s.zCrest - s.zIn))) / 1000;
-  const down = (z: number) => (P_ATM - rho * G * (z - s.zOut) + perLen * Math.max(0, z - s.zOut)) / 1000;
+  // Constant speed on the falling leg: pressure is linear in z, from p_crest at the top to
+  // atmospheric at the open outlet
+  const down = (z: number) => (P_ATM + ((st.pCrest - P_ATM) * (z - s.zOut)) / Math.max(1e-9, s.zCrest - s.zOut)) / 1000;
   const leg = (f: (z: number) => number, za: number, zb: number, color: string) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;

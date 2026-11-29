@@ -291,7 +291,7 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
       } else {
         // Dye: carried by the mean profile; turbulent parcels also random-walk across the pipe
         const res = L.viscRes;
-        const uMax = res.uMaxOverV;
+        const uMaxTurb = ((res.n + 1) * (2 * res.n + 1)) / (2 * res.n * res.n);
         const vis = 0.22; // pipe lengths per second at the centre line
         const turbStrength = 0.75;
         // Transitional flow: turbulent puffs appear intermittently, more often as Re rises
@@ -315,7 +315,8 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
         for (let k = 0; k < runtime.dyeCount; k++) {
           let x = D[2 * k];
           let r = D[2 * k + 1];
-          const u = (profileShape(res.regime === 'transitional' && !T[k] ? 'laminar' : res.regime, res.n, r) / uMax) * vis;
+          const shape = res.regime === 'transitional' && !T[k] ? 'laminar' : res.regime;
+          const u = (profileShape(shape, res.n, r) / (shape === 'laminar' ? 2 : uMaxTurb)) * vis;
           x += u * dt;
           if (T[k]) {
             r += turbStrength * sq * gauss();
@@ -523,7 +524,11 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
           { value: RE_LAMINAR_MAX, color: 'rgba(245, 158, 11, 0.6)', label: '2300' },
           { value: RE_TURBULENT_MIN, color: 'rgba(245, 158, 11, 0.6)', label: '4000' },
         ]}
-        markers={[{ x: Math.min(1e8, Math.max(100, viscRes.Re)), y: Math.min(0.7, viscRes.f), color: '#ffffff', label: 'this flow' }]}
+        markers={[
+          viscRes.Re >= 100
+            ? { x: Math.min(1e8, viscRes.Re), y: viscRes.f, color: '#ffffff', label: 'this flow' }
+            : { x: 100, y: 0.64, color: '#ffffff', label: `← Re = ${viscRes.Re.toPrecision(2)}, f = ${viscRes.f.toPrecision(3)} (off chart)` },
+        ]}
         height={230}
         version={JSON.stringify(visc)}
       />
@@ -550,14 +555,14 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
           sublabel={`Δh = ${(mr.dpMeter / (RHO_WATER * G)).toFixed(3)} m · with C = 1 you would infer ${(mr.qIdealFromDp * 1000).toFixed(2)} L/s`}
         />
         <MetricCard
-          label="Throat Pressure (abs)"
-          value={mr.cavitating ? 'CAVITATING' : (mr.pThroatAbs / 1000).toFixed(1)}
+          label="Lowest Pressure (abs)"
+          value={mr.cavitating ? 'CAVITATING' : (mr.minPressureAbs / 1000).toFixed(1)}
           unit={mr.cavitating ? '' : 'kPa'}
           color="#fb7185"
           sublabel={
             mr.cavitating
-              ? `throat at vapour pressure 2.34 kPa above ${(mr.qCavitation * 1000).toFixed(1)} L/s`
-              : `cavitates above Q ≈ ${(mr.qCavitation * 1000).toFixed(1)} L/s · σ = ${mr.sigma.toFixed(2)}`
+              ? `reaches vapour pressure (2.34 kPa) above Q ≈ ${(mr.qCavitation * 1000).toFixed(1)} L/s`
+              : `cavitates above Q ≈ ${(mr.qCavitation * 1000).toFixed(1)} L/s · throat σ = ${mr.sigma.toFixed(2)}`
           }
         />
         <MetricCard
