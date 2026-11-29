@@ -472,6 +472,8 @@ export function drawPlungeCanvas(
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     let started = false;
+    let tLast = Number.NaN;
+    let rLast = Number.NaN;
     for (const pt of history) {
       if (!Number.isFinite(pt.tCoord) || pt.tCoord > tMax * 1.2) continue;
       const x = toX(pt.tCoord);
@@ -482,8 +484,25 @@ export function drawPlungeCanvas(
       } else {
         ctx.lineTo(x, y);
       }
+      tLast = pt.tCoord;
+      rLast = pt.r;
     }
     ctx.stroke();
+
+    // Once the probe is inside, t = ∞ and there are no more samples. Finish the curve with
+    // the near-horizon asymptote of radial infall, r − r_s ∝ e^(−t / (r_s/c)) (dashed).
+    if (!Number.isFinite(probe.coordT) && Number.isFinite(tLast) && tLast < tMax && rLast > 1) {
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(toX(tLast), toY(rLast));
+      const n = 48;
+      for (let i = 1; i <= n; i++) {
+        const t = tLast + (i / n) * (tMax - tLast);
+        ctx.lineTo(toX(t), toY(1 + (rLast - 1) * Math.exp(-(t - tLast))));
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     // Astronaut proper-time trajectory r(τ) — crosses r = 1 smoothly to r = 0!
     ctx.strokeStyle = '#34d399';

@@ -204,7 +204,8 @@ export function timelikeHamiltonianError(p: TimelikeParticle): number {
 export function stepTimelikeParticle(p: TimelikeParticle, dTau: number): void {
   if (p.status === 'singularity' || p.status === 'escaped') return;
 
-  // Sub-step automatically near small r so accuracy stays ~1e-12 even inside ISCO
+  // Sub-step more finely at small r. At 1× speed the invariant holds to ~1e-15 on bound
+  // orbits and ~1e-9 just outside r_s on a plunge, where V_eff steepens sharply
   const subSteps = p.r < 2.2 ? 8 : p.r < 4.5 ? 4 : 2;
   const h = dTau / subSteps;
   const l2 = p.ell * p.ell;

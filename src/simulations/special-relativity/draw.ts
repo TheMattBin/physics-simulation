@@ -192,7 +192,8 @@ export function drawTwinsCanvas(
   // Active light pulses in flight in physical space
   if (opts.showPulses) {
     for (const sig of signals) {
-      if (st.t >= sig.emitEvent.ct && st.t <= sig.receiveEvent.ct) {
+      // Strict `<` so the zero-length reunion flashes don't stay parked at Earth
+      if (st.t >= sig.emitEvent.ct && st.t < sig.receiveEvent.ct) {
         const dt = st.t - sig.emitEvent.ct;
         const xPhot = sig.sender === 'A' ? dt : sig.emitEvent.x - dt;
         const px = mapSpaceX(xPhot);
@@ -251,7 +252,11 @@ export function drawTwinsCanvas(
   ctx.fillStyle = '#c7d2fe';
   ctx.font = `600 10px ${FONT_MONO}`;
   ctx.textAlign = 'center';
-  ctx.fillText(`Twin B: τ = ${st.tauB.toFixed(2)} yr`, shipX, spaceY - 22);
+  // Keep the label clear of the Twin A clock (right edge ≈ x 66) and the strip's right border
+  const bLabel = `Twin B: τ = ${st.tauB.toFixed(2)} yr`;
+  const bHalfW = ctx.measureText(bLabel).width / 2;
+  const bLabelX = Math.min(width - 20 - bHalfW, Math.max(72 + bHalfW, shipX));
+  ctx.fillText(bLabel, bLabelX, spaceY - 22);
 
   // ---------------- Minkowski Diagram (bottom main area) ----------------
   const padL = 68;
@@ -451,13 +456,21 @@ export function drawTwinsCanvas(
   // B moving toward +x is receding from Earth (including while braking at the star)
   const dopApproach = -st.beta;
   const dop = st.leg === 'arrived' ? 1 : dopplerFactor(dopApproach);
+  // Flashes received so far; at reunion these equal each sender's age in pulse periods
+  let seenByB = 0;
+  let seenByA = 0;
+  for (const sig of signals) {
+    if (sig.receiveEvent.ct > st.t + 1e-6) continue;
+    if (sig.sender === 'A') seenByB++;
+    else seenByA++;
+  }
   ctx.fillStyle = 'rgba(11, 16, 29, 0.88)';
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
   ctx.lineWidth = 1;
   const bx = padL + plotW - 216;
   const by = padT + 10;
-  ctx.fillRect(bx, by, 206, 56);
-  ctx.strokeRect(bx, by, 206, 56);
+  ctx.fillRect(bx, by, 206, 72);
+  ctx.strokeRect(bx, by, 206, 72);
 
   ctx.font = `10px ${FONT_MONO}`;
   ctx.textAlign = 'left';
@@ -467,6 +480,8 @@ export function drawTwinsCanvas(
   ctx.fillText(`B's "now" on Earth: ${st.earthSimultaneousTime.toFixed(2)} yr`, bx + 9, by + 33);
   ctx.fillStyle = dop >= 1 ? '#34d399' : '#fb7185';
   ctx.fillText(`Observed Doppler f/f₀ = ${dop.toFixed(3)}×`, bx + 9, by + 48);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillText(`Flashes received: B ${seenByB} · A ${seenByA}`, bx + 9, by + 64);
 }
 
 // ============================================================================
