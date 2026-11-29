@@ -61,7 +61,8 @@ src/
     ├── faraday-rlc/        # Tier 1: Faraday dipole induction, Lenz braking, superconducting levitation, AC/DC generator & RLC resonance
     ├── electrostatics-poisson/ # Tier 2: 2D variable-ε Poisson SOR solver — equipotentials, dielectric capacitor, method of images & Faraday cage
     ├── ising-model/        # Tier 2: 2D Ising ferromagnet (Metropolis & Wolff MC) vs exact Onsager T_c, hysteresis & correlations
-    └── orbital-mechanics/  # Tier 1: Exact Kepler (universal-variable) orbits, Hohmann launch windows, CR3BP Lagrange points, Trojans & slingshot
+    ├── orbital-mechanics/  # Tier 1: Exact Kepler (universal-variable) orbits, Hohmann launch windows, CR3BP Lagrange points, Trojans & slingshot
+    └── geometric-optics/   # Tier 1: Exact 2D ray tracing (Snell + Fresnel + TIR, Sellmeier dispersion): lenses/mirrors, prisms, rainbows, fibres
 ```
 
 ## How to Add a New Simulation

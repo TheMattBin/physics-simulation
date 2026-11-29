@@ -22,6 +22,7 @@ import { FaradayRlcLab } from './faraday-rlc';
 import { ElectrostaticsPoissonLab } from './electrostatics-poisson';
 import { IsingModelLab } from './ising-model';
 import { OrbitalMechanicsLab } from './orbital-mechanics';
+import { GeometricOpticsLab } from './geometric-optics';
 
 export const SIMULATIONS: SimulationEntry[] = [
   {
@@ -1760,6 +1761,85 @@ export const SIMULATIONS: SimulationEntry[] = [
             'In Three-Body, watch the Jupiter Trojans in the rotating frame, then drag log₁₀ μ past −1.41. Try Horseshoe Orbits and the L1 Saddle. Finally run Jupiter Slingshot in the inertial frame and watch the plot.',
           takeaway:
             'Below Routh’s limit μ_c = 0.0385 the Trojans trace tadpole loops around L4 (all 28 stay for Sun–Jupiter and Earth–Moon); above it the swarm scatters within a few orbits. Horseshoe orbits sweep from 22° to 338° around the orbit and turn back without nearing the planet, and a particle balanced at L1 falls away within about half an orbit. In the slingshot, passing behind Jupiter raises the craft’s heliocentric orbit from a = 4.1 AU to 13.5 AU, while ε − h = −C/2 stays fixed: the energy comes from Jupiter’s orbital motion.',
+        },
+      ],
+    },
+  },
+  {
+    id: 'geometric-optics',
+    title: 'Geometric Optics: Lenses, Mirrors, Dispersion & Fibre Optics',
+    subtitle:
+      'Exact ray tracing with Snell’s law and the Fresnel equations: image formation and aberrations, prisms and rainbows from real dispersion data, and light guided by total internal reflection.',
+    domain: 'waves',
+    level: 'HS / University',
+    status: 'ready',
+    phase: 'Phase 13',
+    tags: ['Thin Lens Equation', 'Snell & TIR', 'Dispersion & Rainbows', 'Optical Fibres'],
+    equationPreview: '\\frac{1}{d_o} + \\frac{1}{d_i} = \\frac{1}{f}, \\quad n_1\\sin\\theta_1 = n_2\\sin\\theta_2',
+    summary:
+      'Drag an object in front of lenses and mirrors and watch real and virtual images form, then switch to real glass to see spherical and chromatic aberration. Split white light with prisms and raindrops using measured glass and water data, and guide laser light down step- and graded-index fibres.',
+    component: GeometricOpticsLab,
+    theory: {
+      overview:
+        'When the wavelength of light is tiny compared with the objects it meets, light travels along rays that bend only at boundaries between media. Every ray here is traced exactly: Snell’s law in vector form at each surface, the Fresnel equations for how much light reflects, and total internal reflection when light inside a denser medium meets the boundary beyond the critical angle. The thin-lens and mirror equations are the paraxial (small-angle) limit of this exact tracing, so the lab can show both the textbook prediction and what a real spherical lens or mirror does. Refractive indices come from published Sellmeier fits, so dispersion (n depending on wavelength) is real: it spreads white light into a spectrum in a prism, makes rainbows in raindrops, gives real lenses colour fringes, and in optical fibres the different ray angles arrive at different times.',
+      equations: [
+        {
+          label: 'Snell’s Law, Fresnel & TIR',
+          latex:
+            '\\begin{gathered} n_1\\sin\\theta_1 = n_2\\sin\\theta_2, \\qquad r_s = \\frac{n_1\\cos\\theta_1 - n_2\\cos\\theta_2}{n_1\\cos\\theta_1 + n_2\\cos\\theta_2} \\\\ \\sin\\theta_c = \\frac{n_2}{n_1}, \\qquad \\tan\\theta_B = \\frac{n_2}{n_1} \\end{gathered}',
+          explanation:
+            'Light bends toward the normal entering a denser medium. The Fresnel amplitudes r_s and r_p (with n₁ and n₂ swapped in the cosine terms) give the reflected fraction R = r²: 4 % at normal incidence on glass, R_p = 0 at Brewster’s angle, and R = 1 beyond the critical angle θ_c (total internal reflection).',
+        },
+        {
+          label: 'Thin Lens, Mirror & Lensmaker Equations',
+          latex:
+            '\\begin{gathered} \\frac{1}{d_o} + \\frac{1}{d_i} = \\frac{1}{f}, \\qquad m = -\\frac{d_i}{d_o}, \\qquad f_{\\text{mirror}} = \\frac{R}{2} \\\\ \\frac{1}{f} = (n-1)\\left[\\frac{1}{R_1} - \\frac{1}{R_2} + \\frac{(n-1)t}{nR_1R_2}\\right] \\end{gathered}',
+          explanation:
+            'd_i > 0 is a real image (light really converges there); d_i < 0 is virtual (rays only appear to come from it). Negative m means inverted. The lensmaker formula sets the curvature of the real BK7 lens for each f; because n depends on λ, f does too (chromatic aberration), while a mirror’s f = R/2 does not.',
+        },
+        {
+          label: 'Dispersion, Prisms & the Rainbow',
+          latex:
+            '\\begin{gathered} n^2(\\lambda) = 1 + \\sum_i \\frac{B_i\\lambda^2}{\\lambda^2 - C_i}, \\qquad \\delta_{\\min} = 2\\arcsin\\!\\left(n\\sin\\tfrac{A}{2}\\right) - A \\\\ D = 2(\\theta_i - \\theta_t) + k(\\pi - 2\\theta_t) \\end{gathered}',
+          explanation:
+            'The Sellmeier equation gives n(λ) for real glass and water. A prism deviates each colour by δ, smallest when the ray crosses symmetrically. In a raindrop a ray with k internal reflections turns through D; D is stationary at cos²θ_i = (n² − 1)/(k(k + 2)), so light piles up there: 42° from the antisolar point for k = 1 and 51° for k = 2.',
+        },
+        {
+          label: 'Fibre Acceptance & Modal Dispersion',
+          latex:
+            '\\begin{gathered} \\text{NA} = \\sin\\theta_a = \\sqrt{n_1^2 - n_2^2} \\\\ \\Delta t_{\\text{step}} = \\frac{n_1 L}{c}\\left(\\frac{n_1}{n_2} - 1\\right), \\qquad \\Delta t_{\\text{graded}} \\approx \\frac{n_1 L \\Delta^2}{2c} \\end{gathered}',
+          explanation:
+            'Rays launched inside the acceptance cone hit the core wall beyond θ_c and are trapped by TIR. Steep rays travel further, so a short pulse spreads by Δt in a step-index fibre. A parabolic graded-index core (Δ = NA²/2n₁²) bends rays back smoothly and lets the outer, longer paths run in lower-index glass where light is faster, cutting the spread by a factor of about Δ/2.',
+        },
+      ],
+      assumptions: [
+        'Pure ray optics in 2D (the meridional plane): no diffraction, interference or polarization rotation. Wavefronts are drawn as surfaces of equal optical path Σn·ds (Malus–Dupin), so they stay perpendicular to the rays and bunch up inside glass.',
+        'Every surface is traced exactly with the vector form of Snell’s law and the Fresnel equations (unpolarized light carries (R_s + R_p)/2). Only the main branch is followed: transmitted at lens and prism surfaces, reflected inside raindrops and fibres. Faint ghost reflections are dropped, but their intensity loss is kept.',
+        'Indices: Schott Sellmeier fits for N-BK7, F2 and N-SF11, Malitson (1965) for fused silica, Szczurowski (2013) for PMMA, Peter (1923) for diamond and Daimon & Masumura (2007) for water at 20 °C (divided by n_air = 1.000277 so that, like the glass data, it is relative to air). Air is taken as n = 1.',
+        '“Ideal” elements are perfect thin lenses and mirrors: the ray slope changes by −y/f, so every ray from an object point meets at the thin-lens image, and the optical path is set by Fermat’s principle. The ideal lens is BK7, so its f still varies with colour. “Real” lenses are equi-convex or equi-concave BK7 singlets whose exact thick-lens focal length equals f at 587.6 nm. Their clear aperture is capped at 1.1 R, beyond which edge rays would undergo TIR. With a fast lens (f/1.7 by default), spherical aberration, and for off-axis points oblique astigmatism (in 2D the tangential focus is shown), move the best focus away from the thin-lens prediction. That is what real singlets do.',
+        'Fibres are shown in units of the core radius a, with meridional rays only (no skew rays), so the acceptance angle is exactly arcsin NA. Light that refracts into the cladding is lost (absorbed by the jacket). The graded-index core has n²(r) = n₁²(1 − 2Δr²/a²), solved in closed form (sinusoidal rays, exact optical path). Material dispersion and single-mode (wave-guide) effects are ignored, so the pulse spreading shown is modal dispersion only.',
+      ],
+      experiments: [
+        {
+          title: 'Real, Virtual & Inverted Images',
+          prompt:
+            'In Lenses & Mirrors, start with Camera and drag the green object toward the lens: past 2F, through F and inside F. Watch the image, the m card and the dᵢ(dₒ) curve. Then try Diverging Lens and the two mirror presets.',
+          takeaway:
+            'Beyond 2F the image is real, inverted and smaller (camera: dₒ = 30 cm gives dᵢ = 15 cm and m = −0.5). Between F and 2F it is real, inverted and bigger (projector). At F the rays leave parallel and the image runs off to infinity, and inside F the rays diverge from a virtual, upright, enlarged image (magnifier). Diverging lenses and convex mirrors only ever make small, upright, virtual images, which is why security mirrors are convex.',
+        },
+        {
+          title: 'Aberrations: Why Telescopes Use Parabolic Mirrors',
+          prompt:
+            'Choose a Converging Lens with Parallel Beam, set f = 20 cm and the aperture to 14 cm, and switch to Real BK7 Glass. Turn on White Light. Then switch to a Concave Mirror and compare Spherical with Parabolic.',
+          takeaway:
+            'Edge rays of a real spherical lens focus too close (f = 20 cm, D = 14 cm: marginal focus 4.5 cm short of the paraxial one), and blue focuses shorter than red (f_C − f_F ≈ f/V = f/64). A spherical mirror has a much smaller error (0.3 cm) and no colour error at all, and a parabolic mirror brings every parallel ray to one point: the longitudinal-aberration curve goes flat.',
+        },
+        {
+          title: 'Critical Angles: Rainbows, Diamonds & Fibres',
+          prompt:
+            'In Refraction & Dispersion choose TIR (Water → Air) and sweep θ₁ through 48.6°, then try Diamond Sparkle. Open Raindrop and press Go to Rainbow Ray. Finally, in Fibre Optics, push the launch angle past the acceptance cone and compare Step-Index with Graded-Index pulses.',
+          takeaway:
+            'Past θ_c = 48.6° (water) or 24.4° (diamond) the reflection becomes total: diamond traps light after only a small tilt, which is why it sparkles. In the drop, rays near b = 0.86 R all leave near 42° (red 42.5°, violet 40.7°): that pile-up is the rainbow. In a plastic fibre (NA = 0.5) rays outside ±30° leak out at every bounce, and a pulse filling the cone spreads by 305 ns per km. A graded-index core with the same NA spreads it by only 8.8 ns.',
         },
       ],
     },
