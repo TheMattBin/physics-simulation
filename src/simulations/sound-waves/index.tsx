@@ -102,9 +102,13 @@ function dopplerParams(u: Pick<DopplerUi, 'mach' | 'f0'>): DopplerParams {
   return { c, v, f0: u.f0, x0: -clamp(6 * v, 220, 520) };
 }
 
-/** Time at which the animation loops: the source well past, and any boom heard. */
+/**
+ * Time at which the animation loops: the source 150 m past both the scene's centre and the
+ * listener, plus the time its sound takes to get from there to the listener, and any boom heard.
+ */
 function dopplerEnd(p: DopplerParams, xo: number, yo: number): number {
-  const pass = (-p.x0 + 120 - p.x0) / Math.max(1, p.v);
+  const xEnd = Math.max(xo, -p.x0) + 150;
+  const pass = (xEnd - p.x0) / Math.max(1, p.v) + Math.hypot(xEnd - xo, yo) / p.c;
   const tb = boomTime(p, xo, yo);
   return Math.max(pass, tb !== null ? tb + 2 : 0);
 }
@@ -154,6 +158,8 @@ export function SoundWavesLab({ meta }: { meta: SimulationEntry }) {
   const soundOn = useRef(false);
   useEffect(() => () => player.dispose(), [player]);
   const stopSound = useCallback(() => {
+    // Stopping (or leaving the scenario) also stops clicks on the string from making sound.
+    soundOn.current = false;
     player.stop();
     setPlaying(false);
   }, [player]);
@@ -317,10 +323,14 @@ export function SoundWavesLab({ meta }: { meta: SimulationEntry }) {
         ? 'border-pink-500/45 bg-pink-500/15 text-pink-200'
         : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200'
     }`;
-  const listenButton = (text: string, render: () => Float32Array) => (
+  const listenButton = (text: string, render: () => Float32Array | null) => (
     <button
       type="button"
-      onClick={() => (playing ? stopSound() : playSound(render()))}
+      onClick={() => {
+        if (playing) return stopSound();
+        const samples = render();
+        if (samples && samples.length > 0) playSound(samples);
+      }}
       className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-pink-500/45 bg-pink-500/15 px-3 py-2 text-xs font-semibold text-pink-200 hover:bg-pink-500/25"
     >
       {playing ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
@@ -602,7 +612,8 @@ export function SoundWavesLab({ meta }: { meta: SimulationEntry }) {
       if (wave !== 'triangle') {
         for (let k = 1; k <= 600; k++) peak = Math.max(peak, partialSum(wave, nHarm, Math.PI - (k / 600) * (5 / nHarm) * Math.PI));
       }
-      const overshoot = wave === 'square' ? (peak - 1) / 2 : wave === 'sawtooth' ? (peak - 1) / 2 : 0;
+      // (peak − 1) of a jump of 2; a sawtooth with very few harmonics does not reach the top yet
+      const overshoot = wave === 'triangle' ? 0 : (peak - 1) / 2;
       metrics = (
         <div className="grid grid-cols-2 gap-2.5">
           <MetricCard label="Harmonics Used" value={String(terms)} color="#f472b6" sublabel={`up to n = ${nHarm}${wave === 'sawtooth' ? '' : ' (odd ones only)'}`} />
@@ -610,10 +621,16 @@ export function SoundWavesLab({ meta }: { meta: SimulationEntry }) {
           <MetricCard label="RMS Error" value={(100 * Math.sqrt(Math.max(0, 1 - frac))).toFixed(2)} unit="%" color="#38bdf8" sublabel="of the wave's RMS value" />
           <MetricCard
             label="Overshoot at the Jump"
-            value={wave === 'triangle' ? 'none' : (100 * overshoot).toFixed(2)}
-            unit={wave === 'triangle' ? '' : '%'}
+            value={wave === 'triangle' || overshoot <= 0 ? 'none' : (100 * overshoot).toFixed(2)}
+            unit={wave === 'triangle' || overshoot <= 0 ? '' : '%'}
             color="#fb7185"
-            sublabel={wave === 'triangle' ? 'continuous wave: the series converges uniformly' : 'Gibbs: tends to 8.95 % of the jump, not zero'}
+            sublabel={
+              wave === 'triangle'
+                ? 'continuous wave: the series converges uniformly'
+                : overshoot <= 0
+                  ? 'too few harmonics to reach the top of the jump yet'
+                  : 'Gibbs: tends to 8.95 % of the jump, not zero'
+            }
           />
         </div>
       );
@@ -786,8 +803,9 @@ export function SoundWavesLab({ meta }: { meta: SimulationEntry }) {
         {listenButton('Listen to the Pass', () => {
           // Render the stretch around the closest approach (or the boom) and replay it in step
           const tc = (dop.xo - dp.x0) / Math.max(1, dp.v);
-          const t1 = Math.max(0, tb !== null ? tb - 1.5 : tc - 4);
-          const t2 = Math.min(tEnd, tb !== null ? tb + 4.5 : tc + 4);
+          const t2 = Math.min(tEnd, tb !== null ? tb + 4.5 : Math.max(0, tc) + 4);
+          const t1 = Math.max(0, tb !== null ? Math.min(tb - 1.5, t2 - 1) : t2 - 8);
+          if (!(t2 - t1 > 0.2)) return null;
           rt.dopT = t1;
           setSpeed(1);
           setRunning(true);

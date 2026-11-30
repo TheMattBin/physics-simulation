@@ -473,9 +473,9 @@ export function arrivals(p: DopplerParams, t: number, xo: number, yo: number): A
   return out.sort((a, b) => a.te - b.te);
 }
 
-/** Mach cone half-angle, sin μ = 1/M (null below Mach 1). */
+/** Mach cone half-angle, sin μ = 1/M (null below Mach 1; at Mach 1 the "cone" is a plane, μ = 90°). */
 export function machAngle(M: number): number | null {
-  return M > 1 ? Math.asin(1 / M) : null;
+  return M >= 1 ? Math.asin(1 / M) : null;
 }
 
 /**
@@ -484,7 +484,7 @@ export function machAngle(M: number): number | null {
  */
 export function boomTime(p: DopplerParams, xo: number, yo: number): number | null {
   const M = p.v / p.c;
-  if (M <= 1) return null;
+  if (M < 1) return null;
   return (xo - p.x0 + Math.abs(yo) * Math.sqrt(M * M - 1)) / p.v;
 }
 
@@ -503,7 +503,7 @@ export function renderDopplerSound(
   sampleRate: number,
   peak = 0.6,
 ): Float32Array {
-  const n = Math.round(sampleRate * (t2 - t1));
+  const n = Math.max(0, Math.round(sampleRate * (t2 - t1)));
   const out = new Float32Array(n);
   const rRef = Math.max(5, Math.abs(yo));
   for (let k = 0; k < n; k++) {

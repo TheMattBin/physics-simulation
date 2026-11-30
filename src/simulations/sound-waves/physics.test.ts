@@ -273,6 +273,13 @@ test('supersonic: silence until the Mach cone (sin μ = 1/M) arrives, then two s
   const p = DOP(2);
   assertClose(machAngle(2)!, Math.PI / 6, { rel: 1e-12 }, 'Mach 2 cone half-angle 30°');
   assert.equal(machAngle(0.9), null);
+  assertClose(machAngle(1)!, Math.PI / 2, { rel: 1e-15 }, 'at Mach 1 the cone is a plane');
+  // at exactly Mach 1 the sound arrives with the source, when it passes the listener's x
+  const sonic = DOP(1);
+  const t1 = boomTime(sonic, 0, -100)!;
+  assertClose(t1, (0 - sonic.x0) / sonic.v, { rel: 1e-12 }, 'Mach 1 arrival time');
+  assert.equal(arrivals(sonic, t1 - 0.01, 0, -100).length, 0, 'nothing before');
+  assert.equal(arrivals(sonic, t1 + 0.01, 0, -100).length, 1, 'one arrival after');
   const xo = 0;
   const yo = -100;
   const tb = boomTime(p, xo, yo)!;
