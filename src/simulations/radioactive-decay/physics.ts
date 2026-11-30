@@ -53,21 +53,78 @@ export function survivors(times: ArrayLike<number>, t: number): number {
 }
 
 /**
- * Maximum-likelihood decay constant from decay times observed up to time t (nuclei still intact
- * are right-censored): λ̂ = k / Σ min(τᵢ, t), where k is the number that decayed. Its standard error
- * is λ̂/√k, so the half-life is pinned down only as fast as decays accumulate.
+ * Half-life from the counts in successive equal intervals, as in a lab practical (the counter sees
+ * only the detected decays, plus background). Poisson maximum likelihood for counts cᵢ with mean
+ * μᵢ = a(e^(−λtᵢ) − e^(−λtᵢ₊₁)) + b, where b is the background per interval, measured beforehand.
+ * For each λ the best amplitude a solves Σ cᵢfᵢ/μᵢ = Σ fᵢ; λ maximizes that profile likelihood, and
+ * its standard error comes from the profile's curvature. Needs two or more intervals.
  */
-export function estimateDecayConstant(times: ArrayLike<number>, t: number): { lambda: number; se: number; k: number } {
-  let k = 0;
-  let exposure = 0;
-  for (let i = 0; i < times.length; i++) {
-    if (times[i] <= t) {
-      k++;
-      exposure += times[i];
-    } else exposure += t;
+export function fitDecayCounts(counts: readonly number[], width: number, bg: number): { lambda: number; se: number; counts: number } | null {
+  const n = counts.length;
+  let total = 0;
+  for (const c of counts) total += c;
+  if (n < 2 || !(total > bg * n)) return null;
+  const f = new Float64Array(n);
+  const profile = (lam: number): number => {
+    const q = Math.exp(-lam * width);
+    const g = -Math.expm1(-lam * width);
+    let F = 0;
+    for (let i = 0, e = 1; i < n; i++, e *= q) F += f[i] = e * g;
+    let a = total / F;
+    if (bg > 0) {
+      // Σ cf/(af + b) − F falls with a, is positive at 0 (if a > 0 is best) and negative at total/F
+      const h = (x: number) => {
+        let s = -F;
+        for (let i = 0; i < n; i++) s += (counts[i] * f[i]) / (x * f[i] + bg);
+        return s;
+      };
+      if (h(0) <= 0) a = 0;
+      else {
+        let lo = 0;
+        let hi = a;
+        for (let k = 0; k < 100; k++) {
+          const mid = 0.5 * (lo + hi);
+          if (h(mid) > 0) lo = mid;
+          else hi = mid;
+        }
+        a = 0.5 * (lo + hi);
+      }
+    }
+    let L = 0;
+    for (let i = 0; i < n; i++) {
+      const mu = a * f[i] + bg;
+      if (mu > 0) L += counts[i] * Math.log(mu) - mu;
+      else if (counts[i] > 0) return -Infinity;
+    }
+    return L;
+  };
+  // golden-section search on ln λ, from 10⁻⁴ to 20 e-foldings per interval
+  let lo = Math.log(1e-4 / width);
+  let hi = Math.log(20 / width);
+  const r = (Math.sqrt(5) - 1) / 2;
+  let x1 = hi - r * (hi - lo);
+  let x2 = lo + r * (hi - lo);
+  let f1 = profile(Math.exp(x1));
+  let f2 = profile(Math.exp(x2));
+  for (let k = 0; k < 120; k++) {
+    if (f1 < f2) {
+      lo = x1;
+      x1 = x2;
+      f1 = f2;
+      x2 = lo + r * (hi - lo);
+      f2 = profile(Math.exp(x2));
+    } else {
+      hi = x2;
+      x2 = x1;
+      f2 = f1;
+      x1 = hi - r * (hi - lo);
+      f1 = profile(Math.exp(x1));
+    }
   }
-  const lambda = exposure > 0 ? k / exposure : 0;
-  return { lambda, se: k > 0 ? lambda / Math.sqrt(k) : Infinity, k };
+  const lambda = Math.exp(0.5 * (lo + hi));
+  const d = lambda * 1e-3;
+  const curv = (profile(lambda + d) - 2 * profile(lambda) + profile(lambda - d)) / (d * d);
+  return { lambda, se: curv < 0 ? 1 / Math.sqrt(-curv) : Infinity, counts: total };
 }
 
 // ---------------- Counting statistics ----------------
@@ -144,10 +201,11 @@ export interface ChainSpec {
  * Propagator P(t) = exp(Mt) of a decay chain, dN/dt = MN with M = −diag(λ) + feeds; N(t) = P(t)N(0).
  * Members only feed later members, so M is lower triangular with a non-negative off-diagonal and
  * P(t) is non-negative. The classic Bateman sum of exponentials cancels catastrophically for deep
- * members at early times (its terms are ~1/Πλ while the answer is ~Πλ·tᵏ). Instead: Taylor series
- * for a step h with max λh ≤ ½ (each power of M has entries of one sign, so no cancellation),
- * then repeated squaring of a non-negative matrix, which only adds positive numbers, with the
- * diagonal reset to the exact e^(−λh) at every stage. Accurate to roundoff for any t.
+ * members at early times (its terms are ~1/Πλ while the answer is ~Πλ·tᵏ). Instead: a Taylor series
+ * for a short step h with max λh ≤ ½, which is well conditioned (in a straight chain each power of M
+ * even has entries of one sign), then repeated squaring of the non-negative P(h): only positive
+ * numbers are added, so nothing cancels, and the diagonal is reset to the exact e^(−λh) at every
+ * stage. Accurate to roundoff for any t.
  */
 export function chainPropagator(c: ChainSpec, t: number): Float64Array {
   const n = c.halfLives.length;
@@ -199,7 +257,8 @@ export function chainPropagator(c: ChainSpec, t: number): Float64Array {
 }
 
 export function applyPropagator(P: Float64Array, N: ArrayLike<number>): Float64Array {
-  const n = N.length;
+  const n = Math.round(Math.sqrt(P.length));
+  if (N.length !== n) throw new Error(`state has ${N.length} members, propagator ${n}`);
   const out = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     let acc = 0;
@@ -284,7 +343,7 @@ export const SR_Y: ChainSpec = {
 };
 
 /** Main line of the uranium-238 series (side branches below 0.2 % are folded into it). */
-export const U238_SERIES: ChainSpec & { z: number[]; a: number[]; modes: DecayMode[] } = {
+export const U238_SERIES: ChainSpec & { z: number[]; a: number[] } = {
   names: ['²³⁸U', '²³⁴Th', '²³⁴ᵐPa', '²³⁴U', '²³⁰Th', '²²⁶Ra', '²²²Rn', '²¹⁸Po', '²¹⁴Pb', '²¹⁴Bi', '²¹⁴Po', '²¹⁰Pb', '²¹⁰Bi', '²¹⁰Po', '²⁰⁶Pb'],
   halfLives: [
     4.468e9 * YEAR,
@@ -306,7 +365,6 @@ export const U238_SERIES: ChainSpec & { z: number[]; a: number[]; modes: DecayMo
   feeds: Array.from({ length: 15 }, (_, k) => (k < 14 ? [[k + 1, 1] as [number, number]] : [])),
   z: [92, 90, 91, 92, 90, 88, 86, 84, 82, 83, 84, 82, 83, 84, 82],
   a: [238, 234, 234, 234, 230, 226, 222, 218, 214, 214, 214, 210, 210, 210, 206],
-  modes: ['alpha', 'beta-', 'beta-', 'alpha', 'alpha', 'alpha', 'alpha', 'alpha', 'beta-', 'beta-', 'alpha', 'beta-', 'beta-', 'alpha', 'gamma'],
 };
 
 export function customChain(halfLifeA: number, halfLifeB: number): ChainSpec {

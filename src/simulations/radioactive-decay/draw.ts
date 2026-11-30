@@ -299,7 +299,6 @@ export interface SeriesView {
   names: string[];
   z: number[];
   a: number[];
-  modes: DecayMode[];
   halfLives: number[];
   /** Activity of each member relative to ²³⁸U now (for the stable end: atoms relative to ²³⁸U) */
   ratio: number[];

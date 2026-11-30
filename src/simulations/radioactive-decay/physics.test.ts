@@ -16,7 +16,7 @@ import {
   customChain,
   daughterPeakTime,
   decayConstant,
-  estimateDecayConstant,
+  fitDecayCounts,
   evolveChain,
   lnGamma,
   poissonPmf,
@@ -50,18 +50,29 @@ test('random lifetimes follow the exponential law: half survive one half-life, m
   assertClose(later / alive, 0.5, { abs: 4 * Math.sqrt(0.25 / alive) }, 'no memory of age');
 });
 
-test('the half-life estimated from observed decays converges at the rate 1/√k', () => {
-  const rand = seededRandom(5);
-  const lam = decayConstant(1);
-  const times = sampleLifetimes(5000, lam, rand);
-  for (const t of [0.2, 1, 5]) {
-    const est = estimateDecayConstant(times, t);
-    assert.ok(Math.abs(est.lambda - lam) < 4 * est.se, `λ̂ = ${est.lambda} ± ${est.se} after ${t} half-lives`);
+test('fitting the counted intervals recovers the half-life, with a correctly sized error', () => {
+  // Noise-free expected counts (with background) give back λ exactly
+  const lam = decayConstant(55.6);
+  const width = 55.6 / 4;
+  const bg = 0.4 * width;
+  const expected = Array.from({ length: 24 }, (_, i) => 350 * (Math.exp(-lam * i * width) - Math.exp(-lam * (i + 1) * width)) + bg);
+  const exact = fitDecayCounts(expected, width, bg)!;
+  assertClose(exact.lambda, lam, { rel: 1e-7 }, 'λ from noise-free counts');
+
+  // Repeated Poisson runs: the z-scores (λ̂ − λ)/σ have unit variance, so the quoted error is honest
+  const rand = seededRandom(17);
+  for (const b of [0, bg]) {
+    const runs = 1500;
+    let z2 = 0;
+    for (let r = 0; r < runs; r++) {
+      const counts = expected.map((e) => samplePoisson(e - bg + b, rand));
+      const f = fitDecayCounts(counts, width, b)!;
+      z2 += ((f.lambda - lam) / f.se) ** 2 / runs;
+    }
+    // var of a mean of z² is 2/runs for normal z; ML estimates from ~350 counts are close to normal
+    assertClose(z2, 1, { abs: 4 * Math.sqrt(2 / runs) + 0.03 }, `z-score variance (background ${b > 0 ? 'on' : 'off'})`);
   }
-  // After everything has decayed the estimate is 1/(mean lifetime), with the expected precision
-  const all = estimateDecayConstant(times, 1e9);
-  assert.equal(all.k, 5000);
-  assertClose(all.se / all.lambda, 1 / Math.sqrt(5000), { rel: 1e-12 }, 'relative error 1/√k');
+  assert.equal(fitDecayCounts([5], width, 0), null, 'one interval cannot fix a decay rate');
 });
 
 test('ln Γ and the Poisson distribution: known values, normalization, sampled mean and variance', () => {

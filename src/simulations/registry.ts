@@ -2180,9 +2180,9 @@ export const SIMULATIONS: SimulationEntry[] = [
         {
           label: 'Counting Statistics & Measuring T½',
           latex:
-            '\\begin{gathered} P(n) = \\frac{\\mu^n e^{-\\mu}}{n!}, \\qquad \\sigma_n = \\sqrt{\\mu} \\\\ \\hat\\lambda = \\frac{k}{\\sum_i \\min(t_i,\\,t)}, \\qquad \\frac{\\sigma_{\\lambda}}{\\lambda} = \\frac{1}{\\sqrt{k}} \\end{gathered}',
+            '\\begin{gathered} P(n) = \\frac{\\mu^n e^{-\\mu}}{n!}, \\qquad \\sigma_n = \\sqrt{\\mu} \\\\ \\ln L = \\sum_i \\left(c_i \\ln \\mu_i - \\mu_i\\right), \\qquad \\mu_i = a\\left(e^{-\\lambda t_i} - e^{-\\lambda t_{i+1}}\\right) + b \\end{gathered}',
           explanation:
-            'The number of counts in a fixed time follows the Poisson distribution, so a count of n is uncertain by about √n. The half-life is estimated from the decays seen so far by maximum likelihood: k decays divided by the total time all nuclei were watched while intact. Its precision improves only as 1/√k.',
+            'The number of counts in a fixed time follows the Poisson distribution, so a count of n is uncertain by about √n. The half-life is fitted to the counts in successive intervals, as in a lab practical: the decay constant λ and amplitude a that make the observed counts most likely, with the background b measured beforehand. Its uncertainty, from the curvature of the likelihood, shrinks roughly as 1/√(counts) and grows when background dilutes the signal.',
         },
         {
           label: 'Decay Chains (Bateman Equations)',
@@ -2203,16 +2203,16 @@ export const SIMULATIONS: SimulationEntry[] = [
         'Each nucleus decays independently with a constant probability per unit time, and its lifetime is drawn exactly, so there is no time-step error. In the Half-Life scenario the daughters are not followed: for radon-220, the polonium-216 it makes lives only 0.15 s and in a real experiment would add counts of its own.',
         'Each decay reaches the Geiger tube with the chosen probability, independently of the others, and the counter has no dead time (a real tube misses counts above a few hundred per second). Background is a random 0.4 counts per second, about 25 per minute as in a typical classroom; it is only included for the minute-scale school sources, since over longer half-lives it would swamp a sample this small.',
         'Half-lives are evaluated nuclear data (ENSDF/DDEP). 87.5 % of ⁹⁹Mo decays feed ⁹⁹ᵐTc, and ⁹⁹Tc (211,000 years) is treated as stable. The uranium-238 series follows its main line; side branches under 0.2 % are folded in, and radon is assumed to stay in the rock (in reality some escapes, which is how it reaches houses). Elution removes all the technetium at once, while a real generator yields about 80–90 %.',
-        'Chains are solved with a matrix exponential computed by scaling and squaring. Every matrix involved is non-negative, so there is no cancellation, and the result is accurate to roundoff from a microsecond to billions of years. The individual nuclei on screen follow the same chain by exact event-driven Monte Carlo.',
+        'Chains are solved with a matrix exponential: a short, well-conditioned Taylor step, then repeated squaring of a non-negative matrix, which only adds positive numbers. The result stays accurate to roundoff from a microsecond to billions of years, even for deep members where the textbook sum of exponentials cancels. The individual nuclei on screen follow the same chain by exact event-driven Monte Carlo.',
         'Radiocarbon assumes the atmosphere’s ¹⁴C level has always been today’s pre-1950 level and that the sample is uncontaminated. Real ages need calibration, because the atmospheric level has varied. Living carbon gives 0.226 Bq per gram, the counter (liquid scintillation) is 80 % efficient, and Poisson counting is the only source of error.',
       ],
       experiments: [
         {
           title: 'Randomness and the Half-Life',
           prompt:
-            'Take radon-220 with 100 nuclei and press Reset a few times, noting how many are left after one half-life. Repeat with 2,500 nuclei. Switch on the Geiger counter, and watch the half-life measured from the data as the decays accumulate.',
+            'Take radon-220 with 100 nuclei and press Reset a few times, noting how many are left after one half-life. Repeat with 2,500 nuclei. Switch on the Geiger counter and watch the half-life fitted to the counts as they accumulate; then try 2,500 nuclei with the efficiency at 100 %.',
           takeaway:
-            'With 100 nuclei about 50 ± 5 are left after 55.6 s, a ±10 % scatter; with 2,500 it is 1,250 ± 25, only ±2 %. The scatter shrinks as 1/√N. The clicks come at irregular moments, because no nucleus knows when it will decay, yet the count rate halves every 55.6 s. The half-life worked out from the data tightens as 1/√(decays): to about ±3 % once a thousand decays have been seen.',
+            'With 100 nuclei about 50 ± 5 are left after 55.6 s, a ±10 % scatter; with 2,500 it is 1,250 ± 25, only ±2 %. The scatter shrinks as 1/√N. The clicks come at irregular moments, because no nucleus knows when it will decay, yet the count rate halves every 55.6 s. Fitted to the counts, the half-life ends up within about ±8 % for 900 nuclei seen at 40 % efficiency over the background, and ±2.4 % for 2,500 nuclei at 100 %: precision grows only as the square root of the number of counts.',
         },
         {
           title: 'Milking the Technetium Cow',
