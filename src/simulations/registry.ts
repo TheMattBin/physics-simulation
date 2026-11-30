@@ -2152,6 +2152,85 @@ export const SIMULATIONS: SimulationEntry[] = [
       ],
     },
   },
+  {
+    id: 'radioactive-decay',
+    title: 'Radioactive Decay: Half-Life, Decay Chains & Radiocarbon Dating',
+    subtitle:
+      'Watch individual nuclei decay at random while the sample keeps to its half-life, hear the Geiger counter, milk a hospital technetium generator, follow uranium-238 into secular equilibrium, and date samples by counting carbon-14 decays.',
+    domain: 'nuclear',
+    level: 'HS / University',
+    status: 'ready',
+    phase: 'Phase 16',
+    tags: ['Half-Life', 'Poisson Statistics', 'Bateman Equations', 'Radiocarbon Dating'],
+    equationPreview: 'N(t) = N_0\\,2^{-t/T_{1/2}}, \\qquad A = \\lambda N',
+    summary:
+      'Real isotopes from thoron to uranium-238, each nucleus given an exact random lifetime; Poisson counting with background and a half-life measured from the data. Decay chains solved exactly at any time scale, from a Tc-99m generator to the 14-step uranium series, and radiocarbon ages with their counting uncertainty.',
+    component: lab(() => import('./radioactive-decay'), 'RadioactiveDecayLab'),
+    theory: {
+      overview:
+        'An unstable nucleus has no memory and gives no warning: in every instant it has the same small chance of decaying, however long it has already existed. Which nucleus goes next is pure chance, yet a large sample decays with clockwork regularity: the number left halves every half-life, and so does the activity, the number of decays per second. Counting those decays is itself random (Poisson statistics), which limits how precisely a half-life or an age can be measured. Many nuclei decay into nuclei that are radioactive too. In such chains each daughter grows in until it decays as fast as it is made, an equilibrium that lets hospitals milk technetium-99m from molybdenum-99 and fills uranium ore with radium and radon. And because living things stop taking in carbon-14 when they die, the fraction left in a sample is a clock reaching back about 50,000 years.',
+      equations: [
+        {
+          label: 'Exponential Decay Law',
+          latex:
+            '\\begin{gathered} \\frac{dN}{dt} = -\\lambda N \\;\\Rightarrow\\; N(t) = N_0\\,e^{-\\lambda t} = N_0\\,2^{-t/T_{1/2}} \\\\ \\lambda = \\frac{\\ln 2}{T_{1/2}}, \\qquad A = \\lambda N, \\qquad \\tau = \\frac{1}{\\lambda} = 1.443\\,T_{1/2} \\end{gathered}',
+          explanation:
+            'Each nucleus lives a random, exponentially distributed time; the lab draws every lifetime exactly as t = −ln(1 − U)/λ from a uniform random number U. On average N₀/2ᵏ are left after k half-lives, and the number left in any one run scatters around that by about √(N₀p(1 − p)), where p is the fraction expected to remain.',
+        },
+        {
+          label: 'Counting Statistics & Measuring T½',
+          latex:
+            '\\begin{gathered} P(n) = \\frac{\\mu^n e^{-\\mu}}{n!}, \\qquad \\sigma_n = \\sqrt{\\mu} \\\\ \\hat\\lambda = \\frac{k}{\\sum_i \\min(t_i,\\,t)}, \\qquad \\frac{\\sigma_{\\lambda}}{\\lambda} = \\frac{1}{\\sqrt{k}} \\end{gathered}',
+          explanation:
+            'The number of counts in a fixed time follows the Poisson distribution, so a count of n is uncertain by about √n. The half-life is estimated from the decays seen so far by maximum likelihood: k decays divided by the total time all nuclei were watched while intact. Its precision improves only as 1/√k.',
+        },
+        {
+          label: 'Decay Chains (Bateman Equations)',
+          latex:
+            '\\begin{gathered} \\frac{dN_B}{dt} = f\\lambda_A N_A - \\lambda_B N_B \\\\ A_B = \\frac{f\\lambda_B\\,A_A(0)}{\\lambda_B - \\lambda_A}\\left(e^{-\\lambda_A t} - e^{-\\lambda_B t}\\right), \\qquad t_{\\max} = \\frac{\\ln(\\lambda_B/\\lambda_A)}{\\lambda_B - \\lambda_A} \\end{gathered}',
+          explanation:
+            'A daughter fed by a fraction f of its parent’s decays grows in, peaks at t_max and then follows the parent. If the parent lives much longer (secular equilibrium) the two activities become equal; if it lives somewhat longer (transient equilibrium) their ratio settles at fλ_B/(λ_B − λ_A); if the daughter lives longer there is no equilibrium. The lab solves whole chains with an exact matrix exponential, which stays accurate where the textbook sum of exponentials cancels away.',
+        },
+        {
+          label: 'Radiocarbon Dating',
+          latex:
+            '\\begin{gathered} F = \\frac{A}{A_0} = e^{-\\lambda t}, \\qquad t = -\\frac{T_{1/2}}{\\ln 2}\\ln F, \\qquad \\sigma_t = \\frac{1}{\\lambda}\\,\\frac{\\sigma_R}{R} \\\\ A_0 = 0.226\\ \\text{Bq per gram of carbon}, \\qquad t_{\\text{conv}} = -8033\\ \\text{y} \\times \\ln F \\end{gathered}',
+          explanation:
+            'The net count rate R (sample minus a blank counted equally long) gives the fraction F of the living ¹⁴C level left, and so the age; Poisson errors on both counts set σ_R. When the signal is under 2σ only a minimum age can be quoted. Laboratories report “conventional” ages with Libby’s original half-life (5568 years, mean life 8033 years), about 2 % younger, and then calibrate them to calendar years.',
+        },
+      ],
+      assumptions: [
+        'Each nucleus decays independently with a constant probability per unit time, and its lifetime is drawn exactly, so there is no time-step error. In the Half-Life scenario the daughters are not followed: for radon-220, the polonium-216 it makes lives only 0.15 s and in a real experiment would add counts of its own.',
+        'Each decay reaches the Geiger tube with the chosen probability, independently of the others, and the counter has no dead time (a real tube misses counts above a few hundred per second). Background is a random 0.4 counts per second, about 25 per minute as in a typical classroom; it is only included for the minute-scale school sources, since over longer half-lives it would swamp a sample this small.',
+        'Half-lives are evaluated nuclear data (ENSDF/DDEP). 87.5 % of ⁹⁹Mo decays feed ⁹⁹ᵐTc, and ⁹⁹Tc (211,000 years) is treated as stable. The uranium-238 series follows its main line; side branches under 0.2 % are folded in, and radon is assumed to stay in the rock (in reality some escapes, which is how it reaches houses). Elution removes all the technetium at once, while a real generator yields about 80–90 %.',
+        'Chains are solved with a matrix exponential computed by scaling and squaring. Every matrix involved is non-negative, so there is no cancellation, and the result is accurate to roundoff from a microsecond to billions of years. The individual nuclei on screen follow the same chain by exact event-driven Monte Carlo.',
+        'Radiocarbon assumes the atmosphere’s ¹⁴C level has always been today’s pre-1950 level and that the sample is uncontaminated. Real ages need calibration, because the atmospheric level has varied. Living carbon gives 0.226 Bq per gram, the counter (liquid scintillation) is 80 % efficient, and Poisson counting is the only source of error.',
+      ],
+      experiments: [
+        {
+          title: 'Randomness and the Half-Life',
+          prompt:
+            'Take radon-220 with 100 nuclei and press Reset a few times, noting how many are left after one half-life. Repeat with 2,500 nuclei. Switch on the Geiger counter, and watch the half-life measured from the data as the decays accumulate.',
+          takeaway:
+            'With 100 nuclei about 50 ± 5 are left after 55.6 s, a ±10 % scatter; with 2,500 it is 1,250 ± 25, only ±2 %. The scatter shrinks as 1/√N. The clicks come at irregular moments, because no nucleus knows when it will decay, yet the count rate halves every 55.6 s. The half-life worked out from the data tightens as 1/√(decays): to about ±3 % once a thousand decays have been seen.',
+        },
+        {
+          title: 'Milking the Technetium Cow',
+          prompt:
+            'In Decay Chains, run the ⁹⁹ᵐTc generator without milking it. Then press Reset, tick “Milk it every 24 hours” and watch a week of elutions. Finally switch to ⁹⁰Sr → ⁹⁰Y.',
+          takeaway:
+            'Left alone, the ⁹⁹ᵐTc activity peaks at 22.8 hours at 0.688 of the starting ⁹⁹Mo activity, then follows the molybdenum at 0.963 of its activity (transient equilibrium). Milked daily, it gives 0.688, 0.534, 0.415, … of the starting activity: about 22 % less each day as the 66-hour ⁹⁹Mo runs down, which is why hospitals get a fresh generator every week. ⁹⁰Y reaches half the ⁹⁰Sr activity after 64 hours and 99.9 % after 27 days, although there is only one ⁹⁰Y atom for every 4,000 of ⁹⁰Sr.',
+        },
+        {
+          title: 'Clocks in Rocks and Bones',
+          prompt:
+            'In the Uranium-238 Series, jump to 1,000 years, then to 1 million years, then to 4.5 billion. In Radiocarbon Dating, count the 4,500-year-old charcoal, then the mammoth tusk, and then count the tusk for a week with the background lowered to 0.1 cpm. Finally try the mystery sample.',
+          takeaway:
+            'After 1,000 years radium-226 has only 1.7 millionths of the uranium’s activity: it waits for ²³⁴U (245,000 years) and ²³⁰Th (75,000 years) to grow in. By 1 million years it is at 0.91, and every member is within 1 % by 1.8 million years. After one ²³⁸U half-life there is one ²⁰⁶Pb atom for every ²³⁸U atom: the uranium–lead clock. Five grams of 4,500-year-old charcoal counted for a day dates to about ±40 years. The 40,000-year-old tusk gives only ±800 years, because its count rate is barely above the background; a week behind better shielding brings that to ±150 years. Conventional ages come out about 2 % younger.',
+        },
+      ],
+    },
+  },
 ];
 
 export function getSimulationById(id: string): SimulationEntry | undefined {
