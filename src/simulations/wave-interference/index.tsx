@@ -6,6 +6,7 @@ import { MetricCard } from '../../components/MetricCard';
 import { clamp, syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
 import {
+  DEFAULT_GLASS_INDEX,
   WAVE_NX,
   WAVE_NY,
   WaveTank2D,
@@ -42,7 +43,7 @@ export function WaveInterferenceLab({ meta }: { meta: SimulationEntry }) {
   const [slitSeparation, setSlitSeparation] = useState(24);
   const [slitWidth, setSlitWidth] = useState(6);
   const [phaseOffsetDeg, setPhaseOffsetDeg] = useState(0);
-  const [refractiveIndex, setRefractiveIndex] = useState(1.65);
+  const [refractiveIndex, setRefractiveIndex] = useState(DEFAULT_GLASS_INDEX);
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 
@@ -276,7 +277,7 @@ export function WaveInterferenceLab({ meta }: { meta: SimulationEntry }) {
             value={telemetry.wavelengthPx.toFixed(1)}
             unit="cells"
             color="#38bdf8"
-            sublabel="λ = c / f"
+            sublabel="on the grid (≈ c / f)"
           />
           <MetricCard
             label="Fringe Spacing (Δy)"

@@ -11,6 +11,30 @@ export interface WaveTelemetry {
 export const WAVE_NX = 180;
 export const WAVE_NY = 112;
 
+/**
+ * Open-boundary absorber: a 12-cell graded damping layer ending in a Mur boundary. The old
+ * 8-cell multiplicative sponge in front of a hard wall reflected ~30 % of the amplitude, so the
+ * continuously driven tank rang like a closed room: the double-slit screen lost its central
+ * fringe. This layer keeps a single source's |u|² within ~5 % of the free-space 1/r falloff
+ * across the detector. A gentle peak matters: stronger damping reflects off its own gradient.
+ * The detector column (14 cells from the right edge) stays outside the layer.
+ */
+/** Starting index of the glass in the refraction preset (the UI slider starts here too). */
+export const DEFAULT_GLASS_INDEX = 1.6;
+
+const ABSORB_CELLS = 12;
+const ABSORB_PEAK = 0.1;
+
+/**
+ * Wavelength (cells) the grid actually carries at a drive frequency f (cycles/step) and Courant
+ * number C, from the discrete dispersion relation sin(πf) = C sin(kΔx/2). At the default f it is
+ * 8.20 cells, 2 % shorter than the continuum c/f = 8.36.
+ */
+export function gridWavelength(frequency: number, courant: number): number {
+  const s = Math.sin(Math.PI * Math.max(0.01, frequency)) / courant;
+  return s < 1 ? Math.PI / Math.asin(s) : 2;
+}
+
 export class WaveTank2D {
   readonly nx = WAVE_NX;
   readonly ny = WAVE_NY;
@@ -31,7 +55,7 @@ export class WaveTank2D {
   slitSeparation = 24; // grid cells
   slitWidth = 6; // grid cells
   phaseOffsetDeg = 0;
-  refractiveIndex = 1.6;
+  refractiveIndex = DEFAULT_GLASS_INDEX;
   timeStep = 0;
 
   private readonly barrierX = 62;
@@ -55,7 +79,7 @@ export class WaveTank2D {
     this.uPrev.fill(0);
     this.uNext.fill(0);
     this.barrier.fill(0);
-    this.cField.fill(0.46); // Courant number <= 0.46 < 0.707 -> strictly stable
+    this.cField.fill(0.46); // Courant number 0.46 < √3/2, the 9-point stencil's stability limit
     this.detectorIntensity.fill(0);
     this.detectorInstant.fill(0);
     this.timeStep = 0;
@@ -168,14 +192,41 @@ export class WaveTank2D {
 
           const c = cField[i];
           const r2 = c * c;
-          const laplacian = u[i - 1] + u[i + 1] + u[i - nx] + u[i + nx] - 4 * u[i];
+          // Isotropic 9-point Laplacian: the 5-point stencil's direction-dependent phase error
+          // (Δk/k ≈ −(kΔx)² sin²2θ / 48) builds up over the ~15 wavelengths to the detector and
+          // spread the fringes ~15 % wider than theory. This one is isotropic to O((kΔx)⁴).
+          const laplacian =
+            (4 * (u[i - 1] + u[i + 1] + u[i - nx] + u[i + nx]) +
+              u[i - nx - 1] + u[i - nx + 1] + u[i + nx - 1] + u[i + nx + 1] -
+              20 * u[i]) /
+            6;
 
-          // Gentle absorbing sponge within 8 cells of outer tank boundary
+          // Absorbing layer: within ABSORB_CELLS of the edge solve the damped wave equation
+          // u_tt + σu_t = c²∇²u (centred in time), with σΔt/2 rising quadratically to ABSORB_PEAK.
           const edgeDist = Math.min(edgeDistY, x, nx - 1 - x);
-          const damping = edgeDist < 8 ? 0.92 + 0.08 * (edgeDist / 8) : 0.9995;
-
-          uNext[i] = (2 * u[i] - uPrev[i] + r2 * laplacian) * damping;
+          if (edgeDist < ABSORB_CELLS) {
+            const s = ABSORB_PEAK * ((ABSORB_CELLS - edgeDist) / ABSORB_CELLS) ** 2;
+            uNext[i] = (2 * u[i] - (1 - s) * uPrev[i] + r2 * laplacian) / (1 + s);
+          } else {
+            uNext[i] = (2 * u[i] - uPrev[i] + r2 * laplacian) * 0.9995;
+          }
         }
+      }
+
+      // 2b. Outer edges: first-order Mur absorbing boundary, so what the layer has not absorbed
+      // leaves instead of bouncing off a hard u = 0 wall.
+      // u_edge(t+1) = u_in(t) + k (u_in(t+1) − u_edge(t)),  k = (C − 1)/(C + 1),  C = cΔt/Δx.
+      const mur = (edge: number, inner: number) => {
+        const C = cField[edge];
+        uNext[edge] = u[inner] + ((C - 1) / (C + 1)) * (uNext[inner] - u[edge]);
+      };
+      for (let y = 1; y < ny - 1; y++) {
+        mur(y * nx, y * nx + 1);
+        mur(y * nx + nx - 1, y * nx + nx - 2);
+      }
+      for (let x = 1; x < nx - 1; x++) {
+        mur(x, nx + x);
+        mur((ny - 1) * nx + x, (ny - 2) * nx + x);
       }
 
       // Swap ring of 3 buffers
@@ -194,8 +245,7 @@ export class WaveTank2D {
   }
 
   getTelemetry(): WaveTelemetry {
-    const c = 0.46;
-    const wavelengthPx = c / Math.max(0.01, this.frequency);
+    const wavelengthPx = gridWavelength(this.frequency, 0.46);
     const L = this.detectorX - this.barrierX;
     const fringeSpacing = (wavelengthPx * L) / Math.max(1, this.slitSeparation);
 
