@@ -2072,6 +2072,86 @@ export const SIMULATIONS: SimulationEntry[] = [
       ],
     },
   },
+  {
+    id: 'dc-circuits',
+    title: "DC Circuits: Kirchhoff's Laws, RC Charging & Internal Resistance",
+    subtitle:
+      'Build circuits on a breadboard and watch Kirchhoff’s laws hold at every junction, charge and discharge capacitors and follow the energy, and measure the EMF and internal resistance of real cells from a lemon to a car battery.',
+    domain: 'electromagnetism',
+    level: 'HS / University',
+    status: 'ready',
+    phase: 'Phase 15',
+    tags: ["Kirchhoff's Laws", "Ohm's Law", 'RC Time Constant', 'Internal Resistance'],
+    equationPreview: '\\sum I = 0, \\qquad v_C = \\varepsilon\\left(1 - e^{-t/RC}\\right)',
+    summary:
+      'A breadboard circuit builder solved exactly by modified nodal analysis, with live currents, potentials and meters, and capacitors advanced through the circuit’s own time constants. A textbook RC circuit with the energy split between capacitor and resistor, and real cells measured the way a lab practical does it.',
+    component: lab(() => import('./dc-circuits'), 'DcCircuitsLab'),
+    theory: {
+      overview:
+        'Every electric circuit obeys two rules stated by Gustav Kirchhoff in 1845. At a junction, the current flowing in equals the current flowing out, because charge is conserved. Around any closed loop, the rises and drops in potential add to zero, because a charge that goes round the loop ends where it started with the same energy. Together with Ohm’s law, V = IR, these rules fix every current and voltage in any network of batteries and resistors. Capacitors bring in time: they store charge, so a circuit containing resistance R and capacitance C settles over a time constant τ = RC, and charging one through a resistor always turns as much energy into heat as it stores. Real batteries are not ideal either. Their chemistry sets the EMF ε, but driving current through the cell itself costs some of that voltage, so the terminal voltage falls as more current is drawn.',
+      equations: [
+        {
+          label: "Ohm's Law & Kirchhoff's Laws",
+          latex:
+            '\\begin{gathered} V = IR, \\qquad \\sum_{\\text{junction}} I_{\\text{in}} = \\sum_{\\text{junction}} I_{\\text{out}}, \\qquad \\sum_{\\text{loop}} \\Delta V = 0 \\\\ R_{\\text{series}} = R_1 + R_2, \\qquad \\frac{1}{R_{\\text{parallel}}} = \\frac{1}{R_1} + \\frac{1}{R_2}, \\qquad P = IV = I^2R \\end{gathered}',
+          explanation:
+            'The junction rule is conservation of charge; the loop rule is conservation of energy. Resistors in series carry the same current and share the voltage; in parallel they share the voltage and split the current. Two identical bulbs in series on one battery each get half the voltage and half the current, so only a quarter of the power.',
+        },
+        {
+          label: 'Modified Nodal Analysis (how the builder solves a circuit)',
+          latex:
+            '\\begin{gathered} \\begin{pmatrix} G & B \\\\ B^{\\mathsf T} & -D \\end{pmatrix} \\begin{pmatrix} \\mathbf V \\\\ \\mathbf I \\end{pmatrix} = \\begin{pmatrix} \\mathbf 0 \\\\ \\mathbf e \\end{pmatrix} \\\\ C\\,\\dot{\\mathbf v} = \\mathbf s_0 - K\\mathbf v \\;\\Rightarrow\\; \\mathbf v(t) = \\sum_j c_j\\,\\mathbf u_j\\,e^{-t/\\tau_j} + \\mathbf v_\\infty \\end{gathered}',
+          explanation:
+            'Points joined by wire are one node. Each node gets a junction-rule equation (conductances G); each battery and capacitor adds a loop equation fixing the voltage across it (its EMF, or the capacitor’s present voltage, less its internal resistance D times its current I). Solving gives every potential and current at once. The capacitor currents are then linear in the capacitor voltages, so their evolution splits into independent modes, each decaying with one of the circuit’s time constants τⱼ: the lab steps them exactly.',
+        },
+        {
+          label: 'Charging a Capacitor Through a Resistor',
+          latex:
+            '\\begin{gathered} v_C(t) = \\varepsilon\\left(1 - e^{-t/RC}\\right), \\qquad I(t) = \\frac{\\varepsilon}{R}\\,e^{-t/RC} \\\\ W_{\\text{battery}} = Q\\varepsilon = C\\varepsilon^2 = \\underbrace{\\tfrac12 C\\varepsilon^2}_{\\text{stored}} + \\underbrace{\\tfrac12 C\\varepsilon^2}_{\\text{heat in } R} \\end{gathered}',
+          explanation:
+            'After one time constant τ = RC the capacitor has 63 % of its final voltage, and 99.3 % after 5τ. The battery pushes the whole charge Q = Cε through its full EMF, but the capacitor stores only half that energy: the other half heats the resistor, whatever its resistance. Raising the voltage in N small steps instead cuts the heat to 1/N of the energy stored.',
+        },
+        {
+          label: 'EMF, Internal Resistance & Maximum Power',
+          latex:
+            '\\begin{gathered} V = \\varepsilon - Ir, \\qquad I = \\frac{\\varepsilon}{R + r} \\\\ P_{\\text{load}} = \\frac{\\varepsilon^2 R}{(R + r)^2} \\le \\frac{\\varepsilon^2}{4r}, \\qquad \\eta = \\frac{R}{R + r} \\end{gathered}',
+          explanation:
+            'The terminal voltage falls in a straight line as current rises: plotting V against I gives ε as the intercept and −r as the gradient, the standard lab practical. A load takes the most power when its resistance matches the cell’s, R = r, but then half the energy is wasted inside the cell (η = 50 %). Power stations and batteries therefore run with R ≫ r.',
+        },
+      ],
+      assumptions: [
+        'Wires, closed switches and ammeters have zero resistance and voltmeters draw no current, so points joined by wire are a single node at one potential. Where wires run in parallel, the current divides as if every wire segment had the same tiny resistance. Resistors and bulbs are ohmic; a real tungsten filament’s resistance rises several-fold as it heats, so a bulb at half its rated voltage actually draws more than half its rated current. A bulb glows fully at 3 W.',
+        'Batteries keep a constant EMF and internal resistance (0 = ideal) and never run down. Ideal batteries joined into a loop with no resistance (shorted by a wire, or two in parallel) would drive an unlimited current; they are given 1 µΩ each so the lab can flag the short circuit.',
+        'Capacitors are ideal apart from a 10 mΩ equivalent series resistance, typical of an electrolytic, with no leakage. So a capacitor wired straight across a battery charges in ESR·C (microseconds) rather than instantly, and capacitors wired directly in parallel share their charge just as fast.',
+        'The circuit is solved by modified nodal analysis, and the capacitor voltages are advanced exactly through the network’s eigenmodes (its time constants), so there is no step-size error however different the time constants are. The work done by the batteries is integrated exactly too, so heat = work − change in stored energy holds throughout.',
+        'The RC Charging scenario uses an ideal battery, resistor and capacitor. In stepped charging each step is held for 5τ, so every step finishes within 0.7 % of its target.',
+        'Cells use typical values for fresh cells at room temperature: AA alkaline 1.58 V and 0.2 Ω (Energizer’s E91 datasheet gives 150–300 mΩ), 9 V alkaline 9.5 V and 1.5 Ω, Li-ion 18650 3.7 V and 50 mΩ, lead–acid car battery 12.6 V and 10 mΩ, and a lemon cell 0.9 V and 1.8 kΩ (from about 0.9 V and 0.5 mA short-circuit current). Real internal resistance rises as a cell discharges, ages or gets cold. Each meter reading gets 0.3 % random scatter (optional) and is rounded like a 3½-digit autoranging multimeter.',
+      ],
+      experiments: [
+        {
+          title: 'Kirchhoff on the Breadboard',
+          prompt:
+            'Load Series vs Parallel Bulbs and compare the two circuits. Then load Kirchhoff: Two Batteries, read the three ammeters and click the top junction. Finally load the Wheatstone Bridge and change Rₓ from 300 Ω to 310 Ω.',
+          takeaway:
+            'In series each bulb gets 3 V and 0.25 A, so 0.75 W: a quarter of the 3 W each parallel bulb gets, while the parallel battery supplies four times the current (1 A). In the two-battery circuit the ammeters read 1.33 A, 1.11 A and −0.22 A: 1.33 A flows into the junction and 1.11 + 0.22 A flow out. The minus sign means the 6 V battery is being pushed backwards, i.e. charged. The bridge reads exactly zero at balance (100/200 = 150/300), and a 3 % change in Rₓ already sends 0.39 mA through the meter, which is why bridges measure resistance so precisely.',
+        },
+        {
+          title: 'Where Does the Energy Go?',
+          prompt:
+            'In RC Charging, charge the 470 µF capacitor through 10 kΩ from 6 V and watch it pass the 63 % line. Compare the energy bars, then try R = 100 Ω. Now choose Charge in Steps with N = 4. In the Circuit Builder, load the Two-Capacitor Puzzle and close its switch.',
+          takeaway:
+            'τ = 4.7 s: the current starts at 0.6 mA and v_C reaches 3.79 V (63 %) after one τ. The battery supplies Cε² = 16.9 mJ; the capacitor ends with 8.5 mJ and the resistor gets the other 8.5 mJ, for 10 kΩ or 100 Ω alike (a smaller R just gives a bigger, shorter current). Charging in four steps cuts the heat to about a quarter of the energy stored. In the puzzle the charge shares out to 4.5 V on each capacitor, so 40.5 mJ falls to 20.25 mJ: half the energy is lost in the resistor, however small it is.',
+        },
+        {
+          title: 'Measuring a Battery Like a Lab Practical',
+          prompt:
+            'Pick the AA cell and press Sweep 8 Loads: compare the fitted EMF and r with the true values. Slide the load from 10 Ω down to 0.05 Ω and watch the power and efficiency. Then try the car battery at R = 0.05 Ω (a starter motor) and the lemon cell.',
+          takeaway:
+            'The V–I readings fall on a straight line whose intercept is ε (1.58 V) and whose gradient is −r (0.2 Ω). At 10 Ω the cell is 98 % efficient but delivers only 0.24 W; the most it can deliver is 3.1 W, at R = r with η = 50 %; at 0.05 Ω it pushes 6.3 A but the terminal voltage collapses to 0.32 V. The car battery’s 10 mΩ lets it drive 210 A into a starter motor with the voltage dipping only to 10.5 V, which is why headlights dim while cranking. The lemon’s 1.8 kΩ limits it to 0.5 mA, so it cannot light a bulb at all.',
+        },
+      ],
+    },
+  },
 ];
 
 export function getSimulationById(id: string): SimulationEntry | undefined {

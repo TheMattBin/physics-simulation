@@ -9,6 +9,8 @@ interface ParameterSliderProps {
   accent?: string;
   hint?: string;
   disabled?: boolean;
+  /** Custom readout (e.g. a log slider showing the real value); replaces value.toFixed(precision) + unit */
+  format?: (value: number) => string;
   onChange: (value: number) => void;
 }
 
@@ -22,6 +24,7 @@ export function ParameterSlider({
   precision = 2,
   hint,
   disabled = false,
+  format,
   onChange,
 }: ParameterSliderProps) {
   return (
@@ -29,8 +32,14 @@ export function ParameterSlider({
       <div className="flex items-baseline justify-between gap-2">
         <label className="text-xs font-medium text-slate-300">{label}</label>
         <span className="font-mono text-xs tabular-nums text-sky-300">
-          {value.toFixed(precision)}
-          {unit ? <span className="ml-0.5 text-slate-500">{unit}</span> : null}
+          {format ? (
+            format(value)
+          ) : (
+            <>
+              {value.toFixed(precision)}
+              {unit ? <span className="ml-0.5 text-slate-500">{unit}</span> : null}
+            </>
+          )}
         </span>
       </div>
       <input
