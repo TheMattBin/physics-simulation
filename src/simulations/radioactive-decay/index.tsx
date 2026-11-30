@@ -26,7 +26,7 @@ import {
   customChain,
   daughterPeakTime,
   decayConstant,
-  estimateDecayConstant,
+  fitDecayCounts,
   evolveChain,
   radiocarbonAge,
   restartClocks,
@@ -45,6 +45,10 @@ const BACKGROUND_RATE = 0.4;
 const BACKGROUND_MAX_HALF_LIFE = 10 * MINUTE;
 /** One half-life takes this many display seconds at 1× */
 const HALF_LIFE_SECONDS = 4;
+/** The half-life run stops after this many half-lives (1/4096 of the sample left) */
+const MAX_HALF_LIVES = 12;
+/** Chain history is thinned to every other point beyond this length */
+const MAX_HISTORY = 1500;
 const CHAIN_NUCLEI = 1600;
 const DATING_EFF = 0.8;
 const COUNT_RUN_SECONDS = 4;
@@ -157,6 +161,10 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
 
   const [rt] = useState(() => ({
     clock: 0,
+    /** advances only while the dating scenario is shown, so a counting run pauses with it */
+    datingClock: 0,
+    sampleKey: '',
+    spec: null as ChainSpec | null,
     // half-life sample
     times: new Float64Array(0),
     sorted: new Float64Array(0),
@@ -192,9 +200,14 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
     rt.bgNext = bgOn ? -Math.log(1 - Math.random()) / BACKGROUND_RATE : Infinity;
     rt.lastCount = -1;
   };
-  useEffect(() => newSample(), [isoId, n0, eff, bgOn]);
+  const sampleKey = `${isoId}|${n0}|${eff}|${bgOn}`;
+  if (rt.sampleKey !== sampleKey) {
+    rt.sampleKey = sampleKey;
+    newSample();
+  }
 
   const resetChain = () => {
+    rt.spec = spec;
     rt.ct = 0;
     rt.N = Float64Array.from({ length: spec.halfLives.length }, (_, k) => (k === 0 ? 1 : 0));
     rt.state.fill(0);
@@ -204,7 +217,7 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
     rt.nextElute = 24 * HOUR;
     rt.logT = 0;
   };
-  useEffect(() => resetChain(), [spec]);
+  if (rt.spec !== spec) resetChain();
 
   const elute = () => {
     const A = chainActivities(spec, rt.N);
@@ -228,7 +241,8 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
     if (h <= 0) return;
     if (L.scenario === 'halflife') {
       const t0 = rt.t;
-      const t1 = t0 + h * L.hlScale;
+      const t1 = Math.min(t0 + h * L.hlScale, MAX_HALF_LIVES * (Math.LN2 / L.lambda));
+      if (t1 <= t0) return;
       const realDt = h / speedRef.current;
       let clicks = 0;
       const count = (tau: number) => {
@@ -271,10 +285,12 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
         const A = chainActivities(L.spec, rt.N);
         const a0 = decayConstant(L.spec.halfLives[0]);
         rt.history.push({ t: rt.ct, a: A[0] / a0, b: A[1] / a0 });
+        if (rt.history.length > MAX_HISTORY) rt.history = rt.history.filter((_, i) => i % 2 === 0 || i === rt.history.length - 1);
       }
     } else if (rt.run) {
+      rt.datingClock += h;
       const r = rt.run;
-      const p = clamp((rt.clock - r.start) / COUNT_RUN_SECONDS, 0, 1);
+      const p = clamp((rt.datingClock - r.start) / COUNT_RUN_SECONDS, 0, 1);
       const shown = Math.floor(r.G * p);
       if (shown > r.shown) rt.datingFlash = 1;
       r.shown = shown;
@@ -314,7 +330,7 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
         rateText: Number.isFinite(rate) ? `${rate.toFixed(rate < 10 ? 1 : 0)} /${unit.label}` : '—',
         led: rt.clock - rt.lastCount < 0.06,
         header: `${iso.name}: ${MODE_LABEL[iso.mode]} decay to ${iso.daughter}, half-life ${fmtTime(iso.halfLife)}`,
-        sub: `t = ${fmtTime(rt.t)} = ${(rt.t / iso.halfLife).toFixed(2)} half-lives   ·   ${fmtCount(N)} of ${fmtCount(n0)} nuclei left`,
+        sub: `t = ${fmtTime(rt.t)} = ${(rt.t / iso.halfLife).toFixed(2)} half-lives   ·   ${fmtCount(N)} of ${fmtCount(n0)} nuclei left${rt.t >= MAX_HALF_LIVES * iso.halfLife * (1 - 1e-9) ? `   ·   run over after ${MAX_HALF_LIVES} half-lives: press Reset` : ''}`,
       });
     } else if (scenario === 'chain' && chainId === 'u238') {
       const t = Math.pow(10, rt.logT);
@@ -324,7 +340,6 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
         names: spec.names,
         z: U238_SERIES.z,
         a: U238_SERIES.a,
-        modes: U238_SERIES.modes,
         halfLives: spec.halfLives,
         ratio: spec.halfLives.map((T, k) => (Number.isFinite(T) ? A[k] / A[0] : N[k] / N[0])),
         header: `Uranium-238 series: ${fmtTime(t)} after pure ²³⁸U was sealed in a rock`,
@@ -349,9 +364,9 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
       const preset = DATING_PRESETS.find((p) => p.id === datingId);
       drawDating(ctx, width, height, {
         gross: r ? r.shown : latest ? latest.G : 0,
-        bg: r ? Math.floor(r.B * clamp((rt.clock - r.start) / COUNT_RUN_SECONDS, 0, 1)) : latest ? latest.B : 0,
-        progress: r ? clamp((rt.clock - r.start) / COUNT_RUN_SECONDS, 0, 1) : NaN,
-        runText: r ? `counting ${fmtTime(r.T * clamp((rt.clock - r.start) / COUNT_RUN_SECONDS, 0, 1))} of ${fmtTime(r.T)}` : '',
+        bg: r ? Math.floor(r.B * clamp((rt.datingClock - r.start) / COUNT_RUN_SECONDS, 0, 1)) : latest ? latest.B : 0,
+        progress: r ? clamp((rt.datingClock - r.start) / COUNT_RUN_SECONDS, 0, 1) : NaN,
+        runText: r ? `counting ${fmtTime(r.T * clamp((rt.datingClock - r.start) / COUNT_RUN_SECONDS, 0, 1))} of ${fmtTime(r.T)}` : '',
         flash: rt.datingFlash,
         fraction: hidden ? null : Math.exp(-decayConstant(C14.halfLife) * age * YEAR),
         grams,
@@ -409,9 +424,11 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
     const N = survivorsSorted(rt.sorted, rt.t);
     const p = Math.exp(-lambda * rt.t);
     const sdN = Math.sqrt(n0 * p * (1 - p));
-    const est = estimateDecayConstant(rt.times, rt.t);
-    const Thalf = est.k > 0 ? Math.LN2 / est.lambda : NaN;
-    const Tse = est.k > 0 ? Thalf / Math.sqrt(est.k) : NaN;
+    // fitted to the completed counting intervals, with the background known (as measured beforehand)
+    const done = rt.bins.slice(0, Math.floor(rt.t / binWidth + 1e-9));
+    const fit = fitDecayCounts(done, binWidth, bgOn ? BACKGROUND_RATE * binWidth : 0);
+    const Thalf = fit ? Math.LN2 / fit.lambda : NaN;
+    const Tse = fit ? (Thalf * fit.se) / fit.lambda : NaN;
     const tMax = Math.max(6 * iso.halfLife, rt.t);
     const u = unit.seconds;
     const nPts: { x: number; y: number }[] = [];
@@ -475,9 +492,9 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
         <MetricCard label="Counts" value={fmtCount(rt.counts)} color="#38bdf8" sublabel={`${Math.round(eff * 100)} % of decays reach the tube${bgOn ? ' + background' : ''}`} />
         <MetricCard
           label="Half-Life From the Data"
-          {...splitText(Number.isFinite(Thalf) ? fmtTime(Thalf) : '—')}
+          {...splitText(Number.isFinite(Thalf) && Number.isFinite(Tse) ? fmtTime(Thalf) : '—')}
           color="#34d399"
-          sublabel={Number.isFinite(Tse) ? `± ${fmtTime(Tse, 2)} from ${est.k} decays · true ${fmtTime(iso.halfLife)}` : 'wait for some decays'}
+          sublabel={fit && Number.isFinite(Tse) ? `± ${fmtTime(Tse, 2)}, fit to ${fmtCount(fit.counts)} counts in ${done.length} intervals · true ${fmtTime(iso.halfLife)}` : 'fitted once two intervals are counted'}
         />
         <MetricCard
           label="Decay Constant λ"
@@ -590,7 +607,10 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
           <span className="text-xs font-medium text-slate-300">Jump To</span>
           <div className="grid grid-cols-3 gap-1.5">
             {jumps.map(([lbl, tt]) => (
-              <button key={lbl} type="button" className={pillBtn(Math.abs(rt.logT - Math.log10(tt)) < 0.01)} onClick={() => (rt.logT = Math.log10(tt))}>
+              <button key={lbl} type="button" className={pillBtn(Math.abs(rt.logT - Math.log10(tt)) < 0.01)} onClick={() => {
+                  rt.logT = Math.log10(tt);
+                  setTick((n) => n + 1);
+                }}>
                 {lbl}
               </button>
             ))}
@@ -675,7 +695,14 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
             <ParameterSlider label="Daughter Half-Life" value={Math.log10(custom.tb)} min={-1} max={3} step={0.01} format={() => fmtTime(custom.tb * HOUR)} onChange={(v) => setCustom((c) => ({ ...c, tb: Number(Math.pow(10, v).toPrecision(2)) }))} />
           </>
         )}
-        <button type="button" className={actionBtn} onClick={elute}>
+        <button
+          type="button"
+          className={actionBtn}
+          onClick={() => {
+            elute();
+            setTick((n) => n + 1);
+          }}
+        >
           {chainId === 'tc' ? 'Elute: Milk the Generator' : 'Separate Out the Daughter'}
         </button>
         {chainId === 'tc' && (
@@ -779,6 +806,7 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
                 key={p.id}
                 type="button"
                 onClick={() => {
+                  rt.run = null;
                   setDatingId(p.id);
                   setGrams(p.grams);
                   setMeasurements([]);
@@ -812,6 +840,7 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
             format={(v) => `${v.toLocaleString('en-US')} y`}
             onChange={(v) => {
               setAge(v);
+              rt.run = null;
               setDatingId('custom');
             }}
           />
@@ -825,7 +854,7 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
           disabled={!!rt.run}
           onClick={() => {
             const muG = (DATING_EFF * c14Activity(grams, age * YEAR) + bgRate) * T;
-            rt.run = { start: rt.clock, T, G: samplePoisson(muG, Math.random), B: samplePoisson(bgRate * T, Math.random), shown: 0, grams };
+            rt.run = { start: rt.datingClock, T, G: samplePoisson(muG, Math.random), B: samplePoisson(bgRate * T, Math.random), shown: 0, grams };
             setRunning(true);
           }}
         >
