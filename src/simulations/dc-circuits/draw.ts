@@ -468,16 +468,18 @@ export function drawBoard(ctx: CanvasRenderingContext2D, w: number, h: number, v
   label(ctx, view.header, 16, 22, '#94a3b8', 'left');
   label(ctx, view.hint, 16, h - 14, '#64748b', 'left');
   if (view.vMax - view.vMin > 1e-9) {
+    // Potential legend in the bottom-right corner (the top centre is kept for warnings)
     const lw = 130;
     const lx = w - lw - 18;
+    const ly = h - 32;
     const grad = ctx.createLinearGradient(lx, 0, lx + lw, 0);
     for (let i = 0; i <= 10; i++) grad.addColorStop(i / 10, thermalRgba(i / 10, 1));
     ctx.fillStyle = grad;
-    pill(ctx, lx, 16, lw, 6, 3);
+    pill(ctx, lx, ly, lw, 6, 3);
     ctx.fill();
-    label(ctx, si(view.vMin, 'V'), lx, 33, '#94a3b8', 'left');
-    label(ctx, si(view.vMax, 'V'), lx + lw, 33, '#94a3b8', 'right');
-    label(ctx, 'potential', lx - 8, 19, '#64748b', 'right');
+    label(ctx, si(view.vMin, 'V'), lx, ly + 17, '#94a3b8', 'left');
+    label(ctx, si(view.vMax, 'V'), lx + lw, ly + 17, '#94a3b8', 'right');
+    label(ctx, 'potential', lx - 8, ly + 3, '#64748b', 'right');
   }
   if (view.warning) {
     ctx.font = FONT_B;

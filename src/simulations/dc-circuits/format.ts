@@ -5,12 +5,16 @@ const PREFIXES: [number, string][] = [
   [1e-3, 'm'],
   [1e-6, 'µ'],
   [1e-9, 'n'],
+  [1e-12, 'p'],
 ];
 
+/** `digits` significant figures; decimals are re-chosen if rounding crosses a decade (99.97 → "100") */
 function sig(v: number, digits: number): string {
-  const a = Math.abs(v);
-  const dec = a >= 100 ? digits - 3 : a >= 10 ? digits - 2 : digits - 1;
-  return v.toFixed(Math.max(0, dec));
+  const decimals = (a: number) => Math.max(0, a >= 100 ? digits - 3 : a >= 10 ? digits - 2 : digits - 1);
+  const d = decimals(Math.abs(v));
+  const s = v.toFixed(d);
+  const d2 = decimals(Math.abs(Number(s)));
+  return d2 === d ? s : v.toFixed(d2);
 }
 
 /** Engineering notation with an SI prefix: si(0.0047, 'F') → "4.70 mF" */
@@ -23,7 +27,7 @@ export function si(x: number, unit: string, digits = 3): string {
     // 0.9995 so that 999.96 becomes "1.00 k", not "1000"
     if (a >= f * 0.9995) return `${sig(x / f, digits).replace('-', '−')} ${p}${unit}`;
   }
-  return `${sig(x / 1e-9, digits).replace('-', '−')} n${unit}`;
+  return `${sig(x / 1e-12, digits).replace('-', '−')} p${unit}`;
 }
 
 /** Compact component value: 10 kΩ, 4.7 kΩ, 470 µF (trailing zeros dropped) */

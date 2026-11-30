@@ -17,7 +17,6 @@ import {
   maxLoadPower,
   powerBalance,
   rcAdvance,
-  rcCurrent,
   solveCircuit,
   sourceWork,
   symEigen,
@@ -203,6 +202,17 @@ test('short circuits: internal resistance limits the current; ideal loops are fl
   assertClose(se.I[1], 1, { rel: 1e-6 }, 'each battery supplies half of 2 A');
   const su = solveCircuit(analyzeCircuit(parallel(4.5), N_NODES), []);
   assert.deepEqual(su.shortParts, [0, 1], '6 V against 4.5 V with no resistance');
+
+  // The 1 µΩ goes only to batteries of the looped circuit: an ideal battery elsewhere stays ideal
+  const elsewhere = [...parallel(4.5), part('battery', [6, 1], [6, 0], { value: 9 }), part('resistor', [6, 0], [7, 0], { value: 9 }), part('wire', [7, 0], [7, 1]), part('wire', [7, 1], [6, 1])];
+  const ae = analyzeCircuit(elsewhere, N_NODES);
+  assert.ok(ae.rEff[0] > 0 && ae.rEff[1] > 0, 'looped batteries regularized');
+  assert.equal(ae.rEff[7], 0, 'separate circuit keeps its ideal battery');
+  assertClose(solveCircuit(ae, []).I[7], 1, EXACT, 'and its exact 9 V / 9 Ω current');
+
+  // A wire straight across an ideal battery carries the unlimited current too, out of + and back to −
+  const shorted = solveCircuit(analyzeCircuit([part('battery', [0, 1], [0, 0], { value: 6 }), part('wire', [0, 0], [1, 0]), part('wire', [1, 0], [1, 1]), part('wire', [1, 1], [0, 1])], N_NODES), []);
+  assert.deepEqual(Array.from(shorted.I), [Infinity, Infinity, Infinity, Infinity], 'whole loop at ∞');
 });
 
 /** Random breadboard circuit on a 4×4 corner of the grid, every edge filled with probability 0.75 */
@@ -426,6 +436,20 @@ test('staircase charging in N steps cuts the loss to 1/N, and step splitting doe
     const s = rcAdvance({ v: 0, work: 0, heat: 0 }, p, 0, N * p.hold);
     assertClose(s.heat, (0.5 * RC.C * 36) / N, { rel: 1e-12 }, `heat with ${N} steps`);
   }
+  // Step boundaries that land on a rounding edge (k·hold/hold just below k) must not drop time.
+  // Reference: each held step relaxes exactly, v ← u_k + (v − u_k)e^(−hold/τ), then 5τ at the top.
+  for (const [R, C] of [
+    [47, 470e-6],
+    [4700, 10e-6],
+  ]) {
+    const t1 = R * C;
+    const ps: RcParams = { emf: 6, R, C, mode: 'staircase', steps: 7, hold: 5 * t1 };
+    let ref = 0;
+    for (let k = 1; k <= 7; k++) ref = (6 * k) / 7 + (ref - (6 * k) / 7) * Math.exp(-5);
+    ref = 6 + (ref - 6) * Math.exp(-5);
+    assertClose(rcAdvance({ v: 0, work: 0, heat: 0 }, ps, 0, 40 * t1).v, ref, EXACT, `7 steps in one call, R = ${R} Ω`);
+  }
+
   // Same staircase advanced in uneven frames crossing the step boundaries, plus Simpson on I²R
   const p: RcParams = { ...RC, mode: 'staircase', steps: 3, hold: 2 * tau };
   const one = rcAdvance({ v: 0, work: 0, heat: 0 }, p, 0, 6 * tau);
@@ -441,13 +465,15 @@ test('staircase charging in N steps cuts the loss to 1/N, and step splitting doe
   assertClose(s.heat, one.heat, { rel: 1e-12 }, 'heat independent of frame splitting');
   let heat = 0;
   for (let k = 0; k < 3; k++) {
-    // Simpson within each held step (the current jumps at the step edges)
+    // Simpson within each held step (the current jumps at the step edges), with Ohm's law for the
+    // step's own supply u_k = (k + 1)E/3, so the last sample is not read from the next step
     const n = 2000;
     const h = p.hold / n;
+    const u = (p.emf * (k + 1)) / p.steps;
     let st = rcAdvance({ v: 0, work: 0, heat: 0 }, p, 0, k * p.hold);
     for (let i = 0; i <= n; i++) {
       const tt = k * p.hold + i * h;
-      const I = rcCurrent(p, st.v, i === n ? tt - 1e-12 : tt);
+      const I = (u - st.v) / p.R;
       heat += I * I * p.R * (i === 0 || i === n ? 1 : i % 2 ? 4 : 2) * (h / 3);
       if (i < n) st = rcAdvance(st, p, tt, h);
     }
