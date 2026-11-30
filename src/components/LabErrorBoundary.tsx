@@ -12,10 +12,12 @@ interface State {
 }
 
 /**
- * Catches a lab that fails to load or crashes while rendering, so one broken lab shows a
- * recoverable message instead of blanking the whole app. The usual load failure is a
- * stale tab after a redeploy: GitHub Pages drops the old hashed chunks, and reloading
- * fetches the new ones.
+ * Catches a lab whose chunk fails to load, or that throws while React renders it, so one broken
+ * lab shows a recoverable message instead of blanking the whole app. (Errors inside a lab's
+ * requestAnimationFrame loop or event handlers are not render errors and do not reach it.)
+ * The usual load failure is a stale tab after a redeploy: GitHub Pages drops the old hashed
+ * chunks. Only a reload recovers: React.lazy remembers the failed import (and Chrome's module
+ * map caches the failed fetch), so reopening the lab from the catalog fails the same way.
  */
 export class LabErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
@@ -37,7 +39,7 @@ export class LabErrorBoundary extends Component<Props, State> {
         <p className="font-mono text-xs uppercase tracking-widest text-rose-400/80">Lab failed to start</p>
         <h1 className="mt-2 text-2xl font-bold text-white">{this.props.title}</h1>
         <p className="mt-2 text-sm text-slate-400">
-          If PhysLab was updated since this tab opened, reloading fetches the new version.
+          Reload the page to try again. If PhysLab was updated since this tab opened, that also fetches the new version.
         </p>
         <p className="mt-3 max-w-full break-words rounded-md border border-slate-800 bg-[#0b101d] px-3 py-2 font-mono text-[11px] text-slate-500">
           {error.message}

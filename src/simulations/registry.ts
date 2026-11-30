@@ -6,7 +6,8 @@ type LabComponent = ComponentType<{ meta: SimulationEntry }>;
 /**
  * Code-split a lab: its solver, drawing code and UI download only when its page opens,
  * so the catalog page loads just the metadata below. `SimulationPage` supplies the
- * Suspense fallback and the error boundary for a chunk that fails to load.
+ * Suspense fallback and the error boundary for a chunk that fails to load (a failed load stays
+ * cached for the tab's lifetime, so the boundary offers a page reload).
  */
 function lab<K extends string>(
   load: () => Promise<Record<NoInfer<K>, LabComponent>>,

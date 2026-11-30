@@ -7,7 +7,7 @@ This repository hosts **PhysLab**, a client-side interactive dark-mode physics l
 - `npm install` — Install dependencies
 - `npm run dev` — Start Vite local dev server with HMR
 - `npm run build` — Run strict TypeScript check (`tsc -b`, app and tests) and production Vite build (`dist/`)
-- `npm test` — Run every solver's `physics.test.ts` with Node's built-in test runner (about 10 s)
+- `npm test` — Run every solver's `physics.test.ts` with Node's built-in test runner (about 10 s; needs Node ≥ 22.6 for type stripping)
 - `npm run preview` — Preview production build locally
 
 Always verify `npm test` and `npm run build` pass with zero failures or TypeScript/Vite errors before committing. CI runs both on every pull request (`.github/workflows/ci.yml`) and before each deploy.
@@ -38,7 +38,7 @@ src/
 │   ├── ParameterSlider.tsx
 │   ├── MetricCard.tsx
 │   ├── MathFormula.tsx
-│   ├── LabErrorBoundary.tsx # Recoverable "lab failed to start" screen (stale chunk after a redeploy, render crash)
+│   ├── LabErrorBoundary.tsx # Recoverable "lab failed to start" screen (chunk load failure, or a throw during render)
 │   └── Navbar.tsx
 ├── pages/
 │   ├── HomePage.tsx        # Catalog grid with domain filters and KaTeX equation previews
