@@ -6,7 +6,7 @@ import { ParameterSlider } from '../../components/ParameterSlider';
 import { clamp, syncCanvasSize } from '../../engine/math';
 import { RingBuffer } from '../../engine/ringBuffer';
 import type { SimulationEntry } from '../../engine/types';
-import { Chart, type ChartSeries } from './Chart';
+import { XYChart as Chart, type ChartSeries } from '../../components/XYChart';
 import { PEND_COLORS, bobPosition, drawPendulums, drawResonance, drawTmd, pendulumLayout } from './draw';
 import {
   G,

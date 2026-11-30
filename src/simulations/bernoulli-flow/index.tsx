@@ -4,7 +4,7 @@ import { MetricCard } from '../../components/MetricCard';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
-import { Chart, type ChartSeries } from './Chart';
+import { XYChart as Chart, type ChartSeries } from '../../components/XYChart';
 import { drawMeterScene, drawTankScene, drawViscousScene } from './draw';
 import {
   FLUIDS,

@@ -30,6 +30,7 @@ src/
 ├── components/
 │   ├── LabShell.tsx    # Standardized virtual lab layout (transport bar, viewport, telemetry, theory tabs)
 │   ├── LivePlot.tsx    # High-FPS Canvas multi-series oscilloscope
+│   ├── XYChart.tsx     # Static linear/log x-y diagnostic chart (curves, poles, scatter, reference lines)
 │   ├── ParameterSlider.tsx
 │   ├── MetricCard.tsx
 │   ├── MathFormula.tsx

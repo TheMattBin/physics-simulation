@@ -58,7 +58,7 @@ import {
   type MaterialId,
   type SurfaceModel,
 } from './physics';
-import { XYPlot, type XYSeries } from './XYPlot';
+import { XYChart as XYPlot, type XYSeries } from '../../components/XYChart';
 
 type Scenario = 'lenses' | 'refraction' | 'fiber';
 type RefractMode = 'interface' | 'prism' | 'drop';
