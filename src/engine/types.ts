@@ -10,7 +10,8 @@ export type PhysicsDomain =
   | 'quantum'
   | 'mechanical'
   | 'chemistry'
-  | 'relativity';
+  | 'relativity'
+  | 'nuclear';
 
 export type SimulationStatus = 'ready' | 'planned';
 
@@ -92,6 +93,13 @@ export const DOMAINS: Record<PhysicsDomain, DomainInfo> = {
     shortLabel: 'Relativity',
     accent: '#818cf8',
     badgeClass: 'bg-indigo-500/10 text-indigo-300 border-indigo-500/25',
+  },
+  nuclear: {
+    id: 'nuclear',
+    label: 'Nuclear Physics',
+    shortLabel: 'Nuclear',
+    accent: '#facc15',
+    badgeClass: 'bg-yellow-500/10 text-yellow-300 border-yellow-500/25',
   },
 };
 

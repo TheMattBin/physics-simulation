@@ -72,7 +72,8 @@ src/
     ├── bernoulli-flow/     # Tier 1: 1D Bernoulli + Darcy/Colebrook meters (ISO 5167), Torricelli & siphon, Poiseuille/Moody pipe flow
     ├── coupled-oscillators/ # Tier 1: Exact modal pendulum chains & driven damped oscillator, 2-DOF tuned mass damper (RK4 vs analytic, Den Hartog)
     ├── sound-waves/        # Tier 1: Exact string & pipe standing waves, Fourier/beats, retarded-time Doppler & Mach cone; Web Audio playback (audio.ts)
-    └── dc-circuits/        # Tier 1: Breadboard circuit builder (MNA + exact modal RC transients), RC energy split, cells' EMF & internal resistance
+    ├── dc-circuits/        # Tier 1: Breadboard circuit builder (MNA + exact modal RC transients), RC energy split, cells' EMF & internal resistance
+    └── radioactive-decay/  # Tier 1: Exact random lifetimes & Poisson counting, decay chains via non-negative matrix exponential (Tc generator, U-238 series), radiocarbon dating; Geiger clicks (geiger.ts)
 ```
 
 ## How to Add a New Simulation
