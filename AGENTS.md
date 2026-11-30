@@ -6,17 +6,19 @@ This repository hosts **PhysLab**, a client-side interactive dark-mode physics l
 
 - `npm install` — Install dependencies
 - `npm run dev` — Start Vite local dev server with HMR
-- `npm run build` — Run strict TypeScript check (`tsc -b`) and production Vite build (`dist/`)
+- `npm run build` — Run strict TypeScript check (`tsc -b`, app and tests) and production Vite build (`dist/`)
+- `npm test` — Run every solver's `physics.test.ts` with Node's built-in test runner (about 10 s)
 - `npm run preview` — Preview production build locally
 
-Always verify `npm run build` passes with zero TypeScript or Vite errors before committing.
+Always verify `npm test` and `npm run build` pass with zero failures or TypeScript/Vite errors before committing. CI runs both on every pull request (`.github/workflows/ci.yml`) and before each deploy.
 
 ## Tech Stack & Hosting Constraints
 
 - **Frontend:** Vite 6 + React 19 + TypeScript (strict) + Tailwind CSS v4
 - **Routing:** `HashRouter` (`react-router-dom`) + `base: './'` in `vite.config.ts` so every route and asset works cleanly on GitHub Pages subpaths without server-side rewrites.
 - **Math:** KaTeX via `<MathFormula />` (`src/components/MathFormula.tsx`).
-- **Deployment:** Automated via `.github/workflows/deploy.yml` on pushes to `main`. Keep everything 100% client-side (no backend dependencies).
+- **Deployment:** Automated via `.github/workflows/deploy.yml` on pushes to `main` (tests, then build). Keep everything 100% client-side (no backend dependencies).
+- **Tests:** `node:test` run with type stripping, no test framework. Solvers import each other with explicit `.ts` extensions (`allowImportingTsExtensions`) so Node can load them directly. Test files are type-checked by `tsconfig.test.json` (with `@types/node`) and excluded from the app's `tsconfig.json`.
 
 ## Architecture Overview
 
@@ -27,6 +29,8 @@ src/
 │   ├── integrators.ts  # Generic 4th-order Runge-Kutta (rk4Step) for ODE systems
 │   ├── ringBuffer.ts   # Fixed-capacity RingBuffer for 60fps oscilloscope graphs
 │   └── math.ts         # clamp, lerp, syncCanvasSize (HiDPI), thermalColor / thermalRgba
+├── testing/
+│   └── approx.ts       # assertClose / assertBetween / seededRandom for solver tests
 ├── components/
 │   ├── LabShell.tsx    # Standardized virtual lab layout (transport bar, viewport, telemetry, theory tabs)
 │   ├── LivePlot.tsx    # High-FPS Canvas multi-series oscilloscope
@@ -72,7 +76,8 @@ src/
 ## How to Add a New Simulation
 
 1. **Create a self-contained folder** at `src/simulations/<sim-id>/`:
-   - `physics.ts` — Pure TypeScript numerical solver (zero React imports) so it can be verified standalone in Node (`node --experimental-strip-types`).
+   - `physics.ts` — Pure TypeScript numerical solver (zero React imports) so it can be verified standalone in Node. Import other modules with explicit `.ts` extensions.
+   - `physics.test.ts` — `node:test` checks of the solver against known results: closed-form solutions, conservation laws, textbook or measured values. Set tolerances from the numerical error you can explain (and say why in a comment), not loose catch-alls, and seed any randomness (`seededRandom`) so runs are reproducible.
    - `index.tsx` — React component accepting `{ meta: SimulationEntry }`, rendering into `<LabShell>` with Canvas 2D (or WebGL2) visualization, `<MetricCard>` telemetry, `<ParameterSlider>` controls, and optional `<LivePlot>` graphs.
 2. **Add a domain (only if needed)** in `src/engine/types.ts` under `PhysicsDomain` and `DOMAINS`.
 3. **Register the lab** in `src/simulations/registry.ts` with:

@@ -1,0 +1,9 @@
+{
+  // Type-checks the Node solver tests (npm test runs them with type stripping, which does not check types).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["src/**/*.test.ts", "src/testing"],
+  "exclude": []
+}
