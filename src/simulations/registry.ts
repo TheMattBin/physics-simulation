@@ -1994,6 +1994,84 @@ export const SIMULATIONS: SimulationEntry[] = [
       ],
     },
   },
+  {
+    id: 'sound-waves',
+    title: 'Sound & Standing Waves: Strings, Pipes, Beats & the Doppler Effect',
+    subtitle:
+      'Pluck a real guitar or piano string, blow across open and closed pipes, build a square wave from sine waves, tune out beats, and stand beside a passing race car or a supersonic jet. Every sound can be heard.',
+    domain: 'waves',
+    level: 'HS / University',
+    status: 'ready',
+    phase: 'Phase 14',
+    tags: ['Harmonics', 'Standing Waves', 'Fourier & Beats', 'Doppler & Mach Cone'],
+    equationPreview: 'f_n = \\frac{n}{2L}\\sqrt{\\frac{T}{\\mu}}',
+    summary:
+      'Exact standing waves on strings and in air columns, Fourier synthesis with the Gibbs overshoot, beats between two tones, and a moving source solved in retarded time: Doppler shift, Mach cone and sonic boom. Web Audio plays the same solution that is drawn.',
+    component: lab(() => import('./sound-waves'), 'SoundWavesLab'),
+    theory: {
+      overview:
+        'Sound is a pressure wave, and a musical note is a standing wave: a wave trapped between two ends, reflecting back and forth so that only wavelengths that fit can survive. A string fixed at both ends or a column of air in a pipe therefore vibrates at a fundamental frequency and its overtones, and the mixture of overtones, set by how the note is started, gives each instrument its timbre. Fourier showed that any periodic sound is a sum of such sine waves. Two sine waves of nearly equal pitch add into beats, which musicians use to tune. When the source moves, the waves it sends ahead are squeezed and those behind are stretched: the Doppler effect. Faster than sound, the wavefronts pile up into a Mach cone, heard on the ground as a sonic boom.',
+      equations: [
+        {
+          label: 'Vibrating String (Mersenne–Taylor)',
+          latex:
+            '\\begin{gathered} y(x,t) = \\sum_n \\left(a_n\\cos\\omega_n t + b_n\\sin\\omega_n t\\right)e^{-\\sigma_n t}\\sin\\frac{n\\pi x}{L} \\\\ f_n = \\frac{n}{2L}\\sqrt{\\frac{T}{\\mu}}\\,\\sqrt{1 + Bn^2}, \\qquad a_n = \\frac{2h\\sin(n\\pi\\beta)}{n^2\\pi^2\\beta(1-\\beta)} \\end{gathered}',
+          explanation:
+            'Each mode n has n half-wavelengths between the ends. Plucking a height h at βL gives the triangle’s Fourier coefficients aₙ, so every harmonic with a node at the pluck point is missing. A hammer sets the initial velocity instead (the bₙ): Helmholtz’s struck string. Real steel wire is stiff, which stretches the overtones sharp by √(1 + Bn²), with B = π³Ed⁴/(64TL²).',
+        },
+        {
+          label: 'Air Columns',
+          latex:
+            '\\begin{gathered} c = \\sqrt{\\frac{\\gamma RT}{M}}, \\qquad \\Delta = 0.61\\,r \\\\ f_n^{\\text{open}} = \\frac{n\\,c}{2(L + 2\\Delta)}, \\qquad f_n^{\\text{closed}} = \\frac{(2n-1)\\,c}{4(L + \\Delta)} \\end{gathered}',
+          explanation:
+            'An open end is a pressure node, which sits about 0.61 r beyond the end of the pipe; a closed end is a pressure antinode, where the air cannot move. So a pipe open at both ends has every harmonic, and the same pipe closed at one end sounds an octave lower with only the odd harmonics: the hollow sound of a clarinet. The speed of sound, and with it every pitch, rises with temperature.',
+        },
+        {
+          label: 'Fourier Synthesis & Beats',
+          latex:
+            '\\begin{gathered} \\text{square}(\\theta) = \\frac{4}{\\pi}\\sum_{n\\ \\text{odd}}\\frac{\\sin n\\theta}{n}, \\qquad \\max S_N \\to 1.179 \\\\ \\cos 2\\pi f_1 t + \\cos 2\\pi f_2 t = 2\\cos\\pi(f_1 - f_2)t\\,\\cos\\pi(f_1 + f_2)t \\end{gathered}',
+          explanation:
+            'Adding harmonics with the right amplitudes builds any periodic wave, and Parseval’s theorem says how much of its power the first N carry. Near a jump the partial sums always overshoot by about 9 % of the jump (the Gibbs phenomenon), however many terms are used. Two close tones are heard at their average pitch, swelling and fading |f₁ − f₂| times a second.',
+        },
+        {
+          label: 'Moving Source: Doppler Shift & Mach Cone',
+          latex:
+            '\\begin{gathered} |\\mathbf r_o - \\mathbf r_s(t_e)| = c\\,(t - t_e), \\qquad f = \\frac{f_0}{1 - M\\cos\\theta}, \\quad M = \\frac{v_s}{c} \\\\ \\sin\\mu = \\frac{1}{M} \\end{gathered}',
+          explanation:
+            'What you hear at time t left the source at the emission time tₑ, when the source was c(t − tₑ) away. The received frequency depends on the angle θ between the source’s velocity and the line to you at that moment: f₀/(1 − M) head-on, f₀/(1 + M) going away. Faster than sound, no sound reaches you until the Mach cone of half-angle μ does; then two sounds, emitted at different times, arrive together.',
+        },
+      ],
+      assumptions: [
+        'Strings are ideal, uniform and fixed at both ends; stiffness enters only through the inharmonicity B of the plain steel strings (wound strings are treated as flexible). The hammer is an instantaneous blow over 2 % of the string with no felt compliance, so struck tones are brighter than a real piano’s. Each mode decays at σₙ = σ₁(1 + κ(n² − 1)), a simple stand-in for air and internal friction that makes high overtones die first. The motion is the exact sum of 60 modes (120 for the sound), computed directly at each moment, so nothing drifts; the drawing runs in slow motion so the fundamental appears at 0.5 Hz.',
+        'Pipes are straight cylinders with plane waves (the radius is small compared with the wavelength) and an unflanged open end, Δ = 0.6133 r (Levine & Schwinger 1948). Air is dry and ideal (γ = 1.4, M = 28.96 g/mol), giving 343.2 m/s at 20 °C. The tones you hear use only the pipe’s own resonances with amplitudes 1/h; real instruments add a mouthpiece or reed, tone holes and a flaring bell.',
+        'Fourier series use the exact coefficients of unit-amplitude square, sawtooth and triangle waves. Beats are the exact sum of two equal-amplitude cosines.',
+        'The moving source is a point emitter flying straight and level at constant speed through still air; the listener is stationary. Arrival times are solved exactly (a quadratic in tₑ), so the Doppler shift, the silence before the cone, the boom and the two arrivals after it all follow from geometry. Loudness falls as 1/r only: the extra loudening of a fast approaching source, wind, ground reflections and the real N-shaped pressure jump of a sonic boom are not modelled.',
+      ],
+      experiments: [
+        {
+          title: 'Harmonics of a Plucked String',
+          prompt:
+            'Take the guitar high E, pluck near the bridge (0.1 L), then at the middle (0.5 L), listening each time and watching the spectrum. Try One Standing Wave with n = 1 to 4. Then raise the fret to 12, and switch to the piano string.',
+          takeaway:
+            'The open string sounds E4 at 329.6 Hz (v = 427 m/s along it). Plucked at the middle, every even harmonic vanishes and the tone turns soft and hollow; near the bridge it is bright with many overtones. Fret 12 halves the length and gives E5 at 659.3 Hz. The piano’s thick steel wire is stiff (B = 4.3 × 10⁻⁴), so its 10th partial is 36 cents sharp, which is why pianos are tuned with stretched octaves.',
+        },
+        {
+          title: 'Open vs Closed Pipes',
+          prompt:
+            'Start with the flute-like tube, then press One End Closed and compare the frequencies and the resonance ladder. Step the resonance from 1 to 3. Try the 512 Hz resonance tube, then warm the air from 20 °C to 35 °C.',
+          takeaway:
+            'Closing one end drops the 0.644 m tube from C4 (261.7 Hz) to 132.0 Hz, nearly an octave lower, and removes every even harmonic. The resonance tube answers a 512 Hz tuning fork at 15.8 cm, 49.4 cm and 82.9 cm: successive resonances are λ/2 = 33.5 cm apart, giving c = 2f·ΔL = 343 m/s without knowing the end correction. Warming the air to 35 °C raises c to 351.9 m/s and every pitch by 43 cents.',
+        },
+        {
+          title: 'From Sine Waves to Sonic Booms',
+          prompt:
+            'In Fourier & Beats, build a square wave with 1, 9 and 59 harmonics and watch the overshoot. Switch to Beats and tune tone 2 until the beats stop. Then in Doppler & Sonic Boom, listen to the race car, and finally the Concorde.',
+          takeaway:
+            'The fundamental alone carries 81 % of a square wave’s power, nine harmonics 96 %, but the overshoot at each jump stays near 9 % however many are added. Tones of 440 and 443 Hz beat three times a second. The race car’s 300 Hz engine note drops from 405 Hz to 238 Hz as it passes, 9.2 semitones. At Mach 2 the cone has a 30° half-angle: a listener 150 m from the flight line hears nothing until the jet is 260 m past, then the boom, then two sounds at once.',
+        },
+      ],
+    },
+  },
 ];
 
 export function getSimulationById(id: string): SimulationEntry | undefined {
