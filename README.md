@@ -62,6 +62,7 @@ A sleek, dark-mode interactive physics laboratory built for high school and univ
 ```bash
 npm install
 npm run dev
+npm test        # solver tests against closed-form and measured results
 ```
 
 ## Deploying to GitHub Pages
@@ -71,9 +72,9 @@ This repository includes a ready-to-use GitHub Actions workflow at `.github/work
 1. Push this repository to GitHub (`main` branch).
 2. In your GitHub repo, open **Settings → Pages**.
 3. Under **Build and deployment → Source**, choose **GitHub Actions**.
-4. Every push to `main` automatically builds and publishes the site.
+4. Every push to `main` runs the solver tests, then builds and publishes the site. Pull requests run the same tests and build as a check.
 
 ## Adding a New Simulation
 
-1. Create a self-contained folder under `src/simulations/<sim-id>/` with `physics.ts` (pure solver) and `index.tsx` (Canvas viewport wrapped in `<LabShell>`).
+1. Create a self-contained folder under `src/simulations/<sim-id>/` with `physics.ts` (pure solver), `physics.test.ts` (checks against known results, run by `npm test`) and `index.tsx` (Canvas viewport wrapped in `<LabShell>`).
 2. Register metadata, KaTeX equations, assumptions, and guided experiments in `src/simulations/registry.ts`, with `component: lab(() => import('./<sim-id>'), '<Name>Lab')` so the lab loads as its own chunk.

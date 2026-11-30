@@ -1,4 +1,4 @@
-import { rk4Step } from '../../engine/integrators';
+import { rk4Step } from '../../engine/integrators.ts';
 
 export interface ProjectileParams {
   v0: number; // launch speed m/s
