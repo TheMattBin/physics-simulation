@@ -577,8 +577,9 @@ export const SIMULATIONS: SimulationEntry[] = [
         },
       ],
       assumptions: [
-        '2D scalar wave field on a 180×112 grid with Courant number cΔt/Δx ≤ 0.46 < 1/√2 for strict numerical stability.',
-        'Outer 8-cell boundary uses a damped absorbing sponge layer to minimize artificial tank-wall reflections.',
+        '2D scalar wave field on a 180×112 grid with an isotropic 9-point Laplacian (no preferred grid direction) and Courant number cΔt/Δx = 0.46, below its √3/2 stability limit.',
+        'Open edges: a 12-cell graded damping layer ending in a Mur absorbing boundary keeps reflections to a few percent, so the tank behaves like open water rather than a closed room.',
+        'Numerical dispersion: at about 8 cells per wavelength the grid carries λ about 2 % shorter than c/f (the telemetry shows the grid value), and in the slow glass (about 5 cells per wavelength) the effective index is about 4 % above the slider value.',
         'Detector screen plots time-averaged wave energy I(y) ∝ ⟨u²⟩ along the right sensor column.',
       ],
       experiments: [
