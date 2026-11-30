@@ -70,7 +70,8 @@ src/
     ├── orbital-mechanics/  # Tier 1: Exact Kepler (universal-variable) orbits, Hohmann launch windows, CR3BP Lagrange points, Trojans & slingshot
     ├── geometric-optics/   # Tier 1: Exact 2D ray tracing (Snell + Fresnel + TIR, Sellmeier dispersion): lenses/mirrors, prisms, rainbows, fibres
     ├── bernoulli-flow/     # Tier 1: 1D Bernoulli + Darcy/Colebrook meters (ISO 5167), Torricelli & siphon, Poiseuille/Moody pipe flow
-    └── coupled-oscillators/ # Tier 1: Exact modal pendulum chains & driven damped oscillator, 2-DOF tuned mass damper (RK4 vs analytic, Den Hartog)
+    ├── coupled-oscillators/ # Tier 1: Exact modal pendulum chains & driven damped oscillator, 2-DOF tuned mass damper (RK4 vs analytic, Den Hartog)
+    └── sound-waves/        # Tier 1: Exact string & pipe standing waves, Fourier/beats, retarded-time Doppler & Mach cone; Web Audio playback (audio.ts)
 ```
 
 ## How to Add a New Simulation
