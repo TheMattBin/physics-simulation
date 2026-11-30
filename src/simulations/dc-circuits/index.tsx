@@ -472,9 +472,11 @@ export function DcCircuitsLab({ meta }: { meta: SimulationEntry }) {
       hint,
       warning: an.singular
         ? 'This circuit has no unique solution'
-        : s.shortParts.length
-          ? 'Short circuit! An ideal battery is connected across a wire: the current is unlimited'
-          : null,
+        : !s.shortParts.length
+          ? null
+          : s.shortParts.some((i) => an.group[parts[i].a] === an.group[parts[i].b])
+            ? 'Short circuit! A wire joins the terminals of an ideal battery: the current is unlimited'
+            : 'Short circuit! Ideal batteries are joined with no resistance between them: the current is unlimited',
     });
   }
 
@@ -483,12 +485,18 @@ export function DcCircuitsLab({ meta }: { meta: SimulationEntry }) {
     const key = edgeKey(...edge);
     const existing = parts.find((p) => edgeKey(p.a, p.b) === key);
     if (t === 'erase') {
-      setParts((ps) => ps.filter((p) => edgeKey(p.a, p.b) !== key));
+      if (existing) {
+        setParts((ps) => ps.filter((p) => edgeKey(p.a, p.b) !== key));
+        setPresetId('custom');
+      }
       return;
     }
     if (t === 'select') return;
     if (existing && existing.kind === t) {
-      if (first && t === 'battery') setParts((ps) => ps.map((p) => (p.id === existing.id ? { ...p, a: p.b, b: p.a } : p)));
+      if (first && t === 'battery') {
+        setParts((ps) => ps.map((p) => (p.id === existing.id ? { ...p, a: p.b, b: p.a } : p)));
+        setPresetId('custom');
+      }
       if (first && t === 'switch') setParts((ps) => ps.map((p) => (p.id === existing.id ? { ...p, closed: !p.closed } : p)));
       if (first) setSelPart(existing.id);
       return;
@@ -590,7 +598,7 @@ export function DcCircuitsLab({ meta }: { meta: SimulationEntry }) {
         const r = an.rEff[selIdx];
         cards.push(
           <MetricCard key="e" label="EMF ε" {...splitSi(sel.value, 'V')} color="#f59e0b" sublabel={`internal r = ${siShort(sel.r ?? 0, 'Ω')}`} />,
-          <MetricCard key="v" label="Terminal Voltage" {...splitSi(vd, 'V')} color="#a78bfa" sublabel={Number.isFinite(I) && r > 0 ? `ε − Ir: ${si(Math.abs(I * r), 'V')} lost inside` : 'ideal: always equals ε'} />,
+          <MetricCard key="v" label="Terminal Voltage" {...splitSi(vd, 'V')} color="#a78bfa" sublabel={!Number.isFinite(I) ? 'shorted: both terminals at one potential' : r > 0 ? `ε − Ir: ${si(Math.abs(I * r), 'V')} lost inside` : 'ideal: always equals ε'} />,
           <MetricCard key="i" label="Current" value={Itext} unit={Iunit} color="#38bdf8" sublabel={!Number.isFinite(I) ? 'unlimited: short circuit' : I >= 0 ? 'out of + : discharging' : 'into + : being charged'} />,
           <MetricCard key="p" label="Power Delivered" {...splitSi(Number.isFinite(I) ? sel.value * I - I * I * r : Infinity, 'W')} color="#34d399" sublabel={`ε·I − I²r${r > 0 && Number.isFinite(I) ? ` (${si(I * I * r, 'W')} heats the battery)` : ''}`} />,
         );
@@ -625,17 +633,25 @@ export function DcCircuitsLab({ meta }: { meta: SimulationEntry }) {
       let sumIn = 0;
       let sumOut = 0;
       let branches = 0;
+      let unlimited = false;
       parts.forEach((p, i) => {
         if (p.a !== selNode && p.b !== selNode) return;
+        if (p.kind === 'voltmeter' || (p.kind === 'switch' && !p.closed)) return;
         const out = p.a === selNode ? sol.I[i] : -sol.I[i];
-        if (!Number.isFinite(out) || p.kind === 'voltmeter' || (p.kind === 'switch' && !p.closed)) return;
         branches++;
-        if (out > 0) sumOut += out;
+        if (!Number.isFinite(out)) unlimited = true;
+        else if (out > 0) sumOut += out;
         else sumIn -= out;
       });
       cards.push(
         <MetricCard key="v" label="Potential" {...splitSi(sol.V[selNode], 'V')} color="#a78bfa" sublabel="relative to a battery’s − terminal" />,
-        <MetricCard key="k" label="Junction Rule Σ in = Σ out" value={si(sumIn, 'A')} color="#34d399" sublabel={`in ${si(sumIn, 'A')} · out ${si(sumOut, 'A')} · ${branches} branches`} />,
+        <MetricCard
+          key="k"
+          label="Junction Rule Σ in = Σ out"
+          {...(unlimited ? { value: '∞', unit: 'A' } : splitSi(sumIn, 'A'))}
+          color="#34d399"
+          sublabel={unlimited ? 'an unlimited short-circuit current passes through here' : `in ${si(sumIn, 'A')} · out ${si(sumOut, 'A')} · ${branches} branches`}
+        />,
       );
     } else {
       let battI = 0;
@@ -734,7 +750,21 @@ export function DcCircuitsLab({ meta }: { meta: SimulationEntry }) {
             {PRESETS.find((p) => p.id === presetId)?.note ?? (presetId === 'blank' ? 'Pick a part from the bin under the board and click between two dots.' : 'Your own circuit.')}
           </p>
         </div>
-        {sel && <PartEditor part={sel} onChange={(patch) => updatePart(sel.id, patch)} onDelete={() => setParts((ps) => ps.filter((p) => p.id !== sel.id))} onDischarge={() => rt.capV.set(sel.id, 0)} />}
+        {sel && (
+          <PartEditor
+            part={sel}
+            onChange={(patch) => {
+              updatePart(sel.id, patch);
+              // Flipping a battery or a meter's leads changes the circuit; value edits keep the preset's note
+              if (patch.a !== undefined) setPresetId('custom');
+            }}
+            onDelete={() => {
+              setParts((ps) => ps.filter((p) => p.id !== sel.id));
+              setPresetId('custom');
+            }}
+            onDischarge={() => rt.capV.set(sel.id, 0)}
+          />
+        )}
         {!sel && (
           <p className="rounded-lg border border-slate-800 bg-[#080d18] p-2.5 text-[11px] leading-snug text-slate-400">
             Choose <span className="text-slate-200">Select</span> and click a part to change its value, or a junction to check Kirchhoff’s current law. Hover over anything for its voltage and current.

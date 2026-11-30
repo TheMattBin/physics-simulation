@@ -304,15 +304,19 @@ export function analyzeCircuit(parts: readonly Part[], nNodes: number, opts: { e
   for (let g = 0; g < nGroups; g++) if (refOf[comp[g]] < 0) refOf[comp[g]] = g;
 
   // A loop made only of ideal sources (batteries with r = 0, and capacitors if they have no ESR)
-  // has no defined current; give those batteries a tiny resistance so the loop shows as a short.
+  // has no defined current. Give the ideal batteries of that circuit (not other circuits on the
+  // board) a tiny resistance, so equal EMFs share the current and unequal ones show as a short.
   const iuf = new UnionFind(nGroups);
-  let idealLoop = false;
+  const loopComps = new Set<number>();
   for (const i of inSolve) {
     const p = parts[i];
     const ideal = (p.kind === 'battery' && rEff[i] === 0) || (p.kind === 'capacitor' && esr === 0);
-    if (ideal && !iuf.union(group[p.a], group[p.b])) idealLoop = true;
+    if (ideal && !iuf.union(group[p.a], group[p.b])) loopComps.add(comp[group[p.a]]);
   }
-  if (idealLoop) parts.forEach((p, i) => p.kind === 'battery' && rEff[i] === 0 && (rEff[i] = R_LOOP));
+  const idealLoop = loopComps.size > 0;
+  for (const i of inSolve) {
+    if (parts[i].kind === 'battery' && rEff[i] === 0 && loopComps.has(comp[group[parts[i].a]])) rEff[i] = R_LOOP;
+  }
 
   const nodeRow = new Int32Array(nGroups).fill(-1);
   let n = 0;
@@ -488,6 +492,7 @@ export function solveCircuit(an: CircuitAnalysis, v: ArrayLike<number>): Circuit
   const reading = new Float64Array(parts.length).fill(NaN);
   const shortParts: number[] = [];
   const inj = new Float64Array(an.nNodes); // current leaving each grid node through non-wire parts
+  const injShort = new Float64Array(an.nNodes); // the same for unlimited short-circuit currents (unit weight)
   parts.forEach((p, i) => {
     if (!isElement(p)) return;
     const same = group[p.a] === group[p.b];
@@ -500,10 +505,10 @@ export function solveCircuit(an: CircuitAnalysis, v: ArrayLike<number>): Circuit
     } else cur = same || srcRow[i] < 0 ? 0 : x[srcRow[i]];
     if (!Number.isFinite(cur)) cur = Infinity;
     I[i] = cur;
-    if (Number.isFinite(cur)) {
-      inj[p.a] += cur;
-      inj[p.b] -= cur;
-    }
+    const target = Number.isFinite(cur) ? inj : injShort;
+    const w = Number.isFinite(cur) ? cur : 1;
+    target[p.a] += w;
+    target[p.b] -= w;
   });
 
   if (an.wireLu) {
@@ -514,6 +519,16 @@ export function solveCircuit(an: CircuitAnalysis, v: ArrayLike<number>): Circuit
     parts.forEach((p, i) => {
       if (isConductor(p)) I[i] = at(p.a) - at(p.b);
     });
+    // Wires carrying an unlimited short-circuit current read ±∞ in its direction of flow
+    if (injShort.some((x) => x !== 0)) {
+      for (let i = 0; i < an.nNodes; i++) if (an.wireRow[i] >= 0) rhs[an.wireRow[i]] = -injShort[i];
+      const psi = luSolve(an.wireLu, rhs);
+      const ps = (node: number) => (an.wireRow[node] >= 0 ? psi[an.wireRow[node]] : 0);
+      parts.forEach((p, i) => {
+        const f = isConductor(p) ? ps(p.a) - ps(p.b) : 0;
+        if (Math.abs(f) > 1e-9) I[i] = f > 0 ? Infinity : -Infinity;
+      });
+    }
   }
   parts.forEach((p, i) => {
     if (p.kind === 'ammeter') reading[i] = I[i];
@@ -602,11 +617,14 @@ export function capEnergy(an: CircuitAnalysis, v: ArrayLike<number>): number {
 export function sourceWork(an: CircuitAnalysis, intV: ArrayLike<number>, h: number): number {
   const k = an.caps.length;
   let W = 0;
-  an.batteries.forEach((pi, b) => {
-    let q = an.battI0[b] * h;
-    for (let j = 0; j < k; j++) q += an.battG[b * k + j] * intV[j];
-    W += an.parts[pi].value * q;
-  });
+  // No solution (singular circuit): its batteries deliver no defined work
+  if (an.lu) {
+    an.batteries.forEach((pi, b) => {
+      let q = an.battI0[b] * h;
+      for (let j = 0; j < k; j++) q += an.battG[b * k + j] * intV[j];
+      W += an.parts[pi].value * q;
+    });
+  }
   an.parts.forEach((p, i) => {
     if (p.kind === 'battery' && an.group[p.a] === an.group[p.b]) W += an.rEff[i] > 0 ? (p.value * p.value * h) / an.rEff[i] : Infinity;
   });
@@ -672,7 +690,9 @@ export interface RcParams {
 export function rcSupply(p: RcParams, t: number): { u: number; next: number } {
   if (p.mode === 'charge') return { u: p.emf, next: Infinity };
   if (p.mode === 'discharge') return { u: 0, next: Infinity };
-  const k = Math.min(p.steps, Math.floor(t / p.hold) + 1);
+  // The 1e-9 tolerance makes t = k·hold (which may divide to k − ε) count as the start of step k + 1,
+  // so the next change is always a whole step ahead and the integrator never stalls on a boundary.
+  const k = Math.min(p.steps, Math.floor(t / p.hold + 1e-9) + 1);
   return { u: (p.emf * k) / p.steps, next: k < p.steps ? k * p.hold : Infinity };
 }
 
@@ -688,7 +708,8 @@ export function rcAdvance(s: RcState, p: RcParams, t: number, h: number): RcStat
   let left = h;
   while (left > 0) {
     const { u, next } = rcSupply(p, now);
-    const dt = Math.min(left, next - now);
+    // next − now > 0 by construction; if rounding ever said otherwise, finish the step rather than drop time
+    const dt = next - now > 0 ? Math.min(left, next - now) : left;
     const d0 = u - v;
     const d1 = d0 * Math.exp(-dt / tau);
     work += u * p.C * (d0 - d1);
@@ -696,7 +717,6 @@ export function rcAdvance(s: RcState, p: RcParams, t: number, h: number): RcStat
     v = u - d1;
     now += dt;
     left -= dt;
-    if (dt <= 0) break;
   }
   return { v, work, heat };
 }
