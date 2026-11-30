@@ -686,8 +686,12 @@ export function drawDoppler(ctx: CanvasRenderingContext2D, w: number, h: number,
     now.length === 0
       ? 'silence (the cone has not arrived)'
       : now.map((a) => `${Math.abs(a.f).toFixed(0)} Hz${a.f < 0 ? ' (reversed)' : ''}`).join(' + ');
-  label(ctx, `listener hears ${heard}`, lx, ly + 26, CYAN, 'center', `11px ${FONT_MONO}`);
-  label(ctx, 'drag the listener', lx, ly + 41, DIM, 'center', `10px ${FONT_MONO}`);
+  // keep the caption on the canvas when the listener is dragged near an edge
+  ctx.font = `11px ${FONT_MONO}`;
+  const capHalf = ctx.measureText(`listener hears ${heard}`).width / 2 + 8;
+  const capX = Math.min(Math.max(lx, capHalf), w - capHalf);
+  label(ctx, `listener hears ${heard}`, capX, ly + 26, CYAN, 'center', `11px ${FONT_MONO}`);
+  label(ctx, 'drag the listener', capX, ly + 41, DIM, 'center', `10px ${FONT_MONO}`);
 
   header(ctx, [
     [`MOVING SOURCE · f₀ = ${p.f0.toFixed(0)} Hz · c = ${p.c.toFixed(1)} m/s · t = ${v.t.toFixed(2)} s`, PINK],

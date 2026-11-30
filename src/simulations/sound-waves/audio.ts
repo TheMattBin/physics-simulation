@@ -54,6 +54,7 @@ export function createSoundPlayer(): SoundPlayer {
 
   return {
     play(samples, onEnded) {
+      if (samples.length === 0) return;
       const ac = ensure();
       if (!ac || !master) return;
       stop();
