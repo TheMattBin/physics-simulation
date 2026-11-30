@@ -34,12 +34,13 @@ src/
 │   ├── ParameterSlider.tsx
 │   ├── MetricCard.tsx
 │   ├── MathFormula.tsx
+│   ├── LabErrorBoundary.tsx # Recoverable "lab failed to start" screen (stale chunk after a redeploy, render crash)
 │   └── Navbar.tsx
 ├── pages/
 │   ├── HomePage.tsx        # Catalog grid with domain filters and KaTeX equation previews
-│   └── SimulationPage.tsx  # Resolves /sim/:id from registry
+│   └── SimulationPage.tsx  # Resolves /sim/:id from registry; Suspense + error boundary around the lazy lab
 └── simulations/
-    ├── registry.ts         # Central catalog (metadata, KaTeX theory, assumptions, guided experiments)
+    ├── registry.ts         # Central catalog (metadata, KaTeX theory, assumptions, guided experiments); labs are lazy chunks
     ├── double-pendulum/    # Tier 1: RK4 Lagrangian ODE
     ├── projectile-drag/    # Tier 1: RK4 quadratic aerodynamic drag
     ├── newtons-laws/       # Tier 1: Forces, Coulomb friction & FBDs (event-driven exact kinematics)
@@ -75,7 +76,7 @@ src/
    - `index.tsx` — React component accepting `{ meta: SimulationEntry }`, rendering into `<LabShell>` with Canvas 2D (or WebGL2) visualization, `<MetricCard>` telemetry, `<ParameterSlider>` controls, and optional `<LivePlot>` graphs.
 2. **Add a domain (only if needed)** in `src/engine/types.ts` under `PhysicsDomain` and `DOMAINS`.
 3. **Register the lab** in `src/simulations/registry.ts` with:
-   - `status: 'ready'`, concise `equationPreview`, and `component`
+   - `status: 'ready'`, concise `equationPreview`, and `component: lab(() => import('./<sim-id>'), '<Name>Lab')`. Never import a lab statically in the registry: `lab()` keeps each lab in its own chunk, so the catalog page only downloads metadata.
    - Complete `theory`: `overview`, 3–4 KaTeX `equations`, honest physical/numerical `assumptions`, and 3 interactive `experiments` (prompt + takeaway).
 4. **Update `README.md`** if adding a major new lab or domain.
 

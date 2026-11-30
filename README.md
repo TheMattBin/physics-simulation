@@ -76,4 +76,4 @@ This repository includes a ready-to-use GitHub Actions workflow at `.github/work
 ## Adding a New Simulation
 
 1. Create a self-contained folder under `src/simulations/<sim-id>/` with `physics.ts` (pure solver) and `index.tsx` (Canvas viewport wrapped in `<LabShell>`).
-2. Register metadata, KaTeX equations, assumptions, and guided experiments in `src/simulations/registry.ts`.
+2. Register metadata, KaTeX equations, assumptions, and guided experiments in `src/simulations/registry.ts`, with `component: lab(() => import('./<sim-id>'), '<Name>Lab')` so the lab loads as its own chunk.

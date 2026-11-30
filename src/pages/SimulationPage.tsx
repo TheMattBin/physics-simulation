@@ -1,6 +1,21 @@
+import { Suspense } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, LoaderCircle } from 'lucide-react';
 import { getSimulationById } from '../simulations/registry';
+import { LabErrorBoundary } from '../components/LabErrorBoundary';
+
+function LabLoading({ title }: { title: string }) {
+  return (
+    <div
+      role="status"
+      className="lab-loading mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-4 text-center"
+    >
+      <LoaderCircle className="h-5 w-5 animate-spin text-sky-400" aria-hidden="true" />
+      <p className="mt-3 font-mono text-xs uppercase tracking-widest text-slate-500">Loading lab</p>
+      <p className="mt-1 text-lg font-semibold text-white">{title}</p>
+    </div>
+  );
+}
 
 export function SimulationPage() {
   const { id } = useParams<{ id: string }>();
@@ -25,5 +40,12 @@ export function SimulationPage() {
   }
 
   const SimComponent = entry.component;
-  return <SimComponent meta={entry} />;
+  // Keyed by lab so moving between labs clears a previous lab's error state.
+  return (
+    <LabErrorBoundary key={entry.id} title={entry.title}>
+      <Suspense fallback={<LabLoading title={entry.title} />}>
+        <SimComponent meta={entry} />
+      </Suspense>
+    </LabErrorBoundary>
+  );
 }

@@ -1,30 +1,19 @@
+import { lazy, type ComponentType } from 'react';
 import type { SimulationEntry } from '../engine/types';
-import { DoublePendulumLab } from './double-pendulum';
-import { EntropyDiffusionLab } from './entropy-diffusion';
-import { HeatEngineLab } from './heat-engine';
-import { WindTunnelLab } from './wind-tunnel';
-import { ProjectileDragLab } from './projectile-drag';
-import { NewtonsLawsLab } from './newtons-laws';
-import { HeatConductionLab } from './heat-conduction';
-import { WaveInterferenceLab } from './wave-interference';
-import { ChargedParticlesLab } from './charged-particles';
-import { QuantumTunnelingLab } from './quantum-tunneling';
-import { QuantumBoundStatesLab } from './quantum-bound-states';
-import { HydrogenAtomLab } from './hydrogen-atom';
-import { ElectronDoubleSlitLab } from './electron-double-slit';
-import { BeamBendingLab } from './beam-bending';
-import { TensileTestLab } from './tensile-test';
-import { ReactionKineticsLab } from './reaction-kinetics';
-import { ChemicalEquilibriumLab } from './chemical-equilibrium';
-import { SpecialRelativityLab } from './special-relativity';
-import { BlackHoleGeodesicsLab } from './black-hole-geodesics';
-import { FaradayRlcLab } from './faraday-rlc';
-import { ElectrostaticsPoissonLab } from './electrostatics-poisson';
-import { IsingModelLab } from './ising-model';
-import { OrbitalMechanicsLab } from './orbital-mechanics';
-import { GeometricOpticsLab } from './geometric-optics';
-import { BernoulliFlowLab } from './bernoulli-flow';
-import { CoupledOscillatorsLab } from './coupled-oscillators';
+
+type LabComponent = ComponentType<{ meta: SimulationEntry }>;
+
+/**
+ * Code-split a lab: its solver, drawing code and UI download only when its page opens,
+ * so the catalog page loads just the metadata below. `SimulationPage` supplies the
+ * Suspense fallback and the error boundary for a chunk that fails to load.
+ */
+function lab<K extends string>(
+  load: () => Promise<Record<NoInfer<K>, LabComponent>>,
+  exportName: K,
+) {
+  return lazy(() => load().then((module) => ({ default: module[exportName] })));
+}
 
 export const SIMULATIONS: SimulationEntry[] = [
   {
@@ -40,7 +29,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: '\\mathcal{L} = T(\\theta_i, \\dot{\\theta}_i) - V(\\theta_i)',
     summary:
       'Compare two nearly identical double pendulums separated by just 0.001 rad while tracking Kinetic, Potential, and Total Mechanical Energy in real time.',
-    component: DoublePendulumLab,
+    component: lab(() => import('./double-pendulum'), 'DoublePendulumLab'),
     theory: {
       overview:
         'A double pendulum consists of two rigid massless rods coupled at a frictionless pivot. While the equations of motion are completely deterministic and derived directly from the Euler–Lagrange equations, nonlinear coupling between the two angles produces chaotic trajectories whose separation grows exponentially with time (positive Lyapunov exponent).',
@@ -114,7 +103,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: 'S = k_B \\ln \\Omega \\;\\approx\\; -k_B N \\sum_i p_i \\ln p_i',
     summary:
       'Release compressed or thermally separated gas molecules, measure coarse-grained entropy S(t) live, and test Loschmidt’s paradox by reversing every particle velocity.',
-    component: EntropyDiffusionLab,
+    component: lab(() => import('./entropy-diffusion'), 'EntropyDiffusionLab'),
     theory: {
       overview:
         'Why does gas spontaneously expand to fill a room, yet never spontaneously compress back into one corner—even though Newtonian collisions are completely time-reversible? Statistical mechanics explains the Second Law probabilistically: equilibrium macrostates correspond to overwhelmingly more microscopic configurations (Ω) than ordered states.',
@@ -187,7 +176,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: '\\eta_{\\text{Carnot}} = 1 - \\frac{T_C}{T_H}, \\quad W = \\oint P\\,dV',
     summary:
       'Inspect how heat absorption, adiabatic expansion, and heat rejection trace closed loops on a P–V diagram—and why no engine can exceed Carnot efficiency.',
-    component: HeatEngineLab,
+    component: lab(() => import('./heat-engine'), 'HeatEngineLab'),
     theory: {
       overview:
         'A cyclic heat engine absorbs heat Q_H from a hot source, converts part of it into mechanical work W, and must reject the remainder Q_C to a cold sink. On a Pressure–Volume (P–V) diagram, the shaded area enclosed by the clockwise cycle equals the exact net work output per cycle.',
@@ -260,7 +249,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: '\\text{Re} = \\frac{u_0 L}{\\nu}, \\quad F_D = \\frac{1}{2}\\rho u_0^2 C_D A',
     summary:
       'Test cylinders, NACA airfoils, teardrops, flat plates, or hand-drawn shapes in a live 2D fluid tunnel. Toggle vorticity, velocity, pressure, and smoke streamlines.',
-    component: WindTunnelLab,
+    component: lab(() => import('./wind-tunnel'), 'WindTunnelLab'),
     theory: {
       overview:
         'Instead of solving the Navier–Stokes partial differential equations directly, this wind tunnel uses the Lattice Boltzmann Method (D2Q9): a discrete mesoscopic gas of particle distributions streaming and colliding on a 2D grid. In the low-Mach limit, Chapman–Enskog expansion proves it recovers the incompressible Navier–Stokes equations—naturally capturing boundary layers, pressure drag, airfoil lift, and Kármán vortex shedding.',
@@ -333,7 +322,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: 'm\\frac{d\\mathbf{v}}{dt} = m\\mathbf{g} - \\frac{1}{2}\\rho C_D A |\\mathbf{v}_{\\text{rel}}|\\mathbf{v}_{\\text{rel}}',
     summary:
       'Launch simultaneous vacuum and drag-affected projectiles with headwind/tailwind control, angle sweep curves, and live speed decay toward terminal velocity.',
-    component: ProjectileDragLab,
+    component: lab(() => import('./projectile-drag'), 'ProjectileDragLab'),
     theory: {
       overview:
         'Introductory textbooks assume zero air resistance, yielding symmetric parabolas whose maximum range occurs at 45°. Real high-speed projectiles experience quadratic aerodynamic drag proportional to v², breaking trajectory symmetry, causing steep final descents, and shifting the optimal launch angle below 45°.',
@@ -406,7 +395,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: '\\sum \\mathbf{F} = m\\mathbf{a}',
     summary:
       'Push, tilt, and pull blocks while a live free-body diagram and a ΣF = ma ledger show every force, including the static-to-kinetic friction drop and the 3rd-law pairs.',
-    component: NewtonsLawsLab,
+    component: lab(() => import('./newtons-laws'), 'NewtonsLawsLab'),
     theory: {
       overview:
         "Newton's first law says an object keeps its velocity unless a net force acts. The second law says the net force sets the acceleration (ΣF = ma), not the velocity. The third law says forces come in equal and opposite pairs acting on different bodies. A free-body diagram is the bookkeeping tool that connects them: isolate one body, draw every force on it, sum the components along the direction of motion, and divide by mass. Friction is the subtle case. Static friction is not a fixed number; it grows to exactly cancel whatever is trying to move the block, up to a ceiling of μ_s N. Past that ceiling the block breaks free and the weaker kinetic friction μ_k N takes over.",
@@ -484,7 +473,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: '\\frac{\\partial T}{\\partial t} = \\alpha \\nabla^2 T, \\quad \\mathbf{q} = -k \\nabla T',
     summary:
       'Paint 100°C heat sources, 0°C sinks, thermal insulators, and copper conduits on a 2D plate while inspecting live Fourier heat flux vectors and thermal relaxation.',
-    component: HeatConductionLab,
+    component: lab(() => import('./heat-conduction'), 'HeatConductionLab'),
     theory: {
       overview:
         'Heat conduction in solids obeys Fourier’s Law: thermal energy flows down temperature gradients from hot to cold. Combining Fourier’s Law with energy conservation yields the parabolic 2D Heat Equation, which smooths sharp temperature peaks exponentially fast until the plate reaches steady state (∇²T = 0) or uniform equilibrium.',
@@ -557,7 +546,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: '\\frac{\\partial^2 u}{\\partial t^2} = c^2 \\nabla^2 u, \\quad d\\sin\\theta = m\\lambda',
     summary:
       'Drive coherent waves through single or double slits and dielectric glass interfaces, watching constructive and destructive interference fringes build live on an optical detector screen.',
-    component: WaveInterferenceLab,
+    component: lab(() => import('./wave-interference'), 'WaveInterferenceLab'),
     theory: {
       overview:
         'Linear waves obey the Superposition Principle: wherever crests from two paths meet in phase, amplitudes add constructively; where a crest meets a trough (path difference of λ/2), they cancel into silent nodal lines. Solving the 2D wave equation directly reveals Young’s double-slit fringes, single-slit diffraction envelopes, and wavefront bending across refractive media.',
@@ -630,7 +619,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: '\\mathbf{F} = q\\left(\\mathbf{E} + \\mathbf{v} \\times \\mathbf{B}\\right)',
     summary:
       'Launch real particles (protons, alphas, H⁻ ions) at ~100 km/s through millitesla fields, then weigh neon isotopes the way J.J. Thomson did in 1913.',
-    component: ChargedParticlesLab,
+    component: lab(() => import('./charged-particles'), 'ChargedParticlesLab'),
     theory: {
       overview:
         'Every electromagnetic effect on a charge is summarized by the Lorentz force. The electric part qE pushes along the field and changes the particle’s speed. The magnetic part qv × B is always perpendicular to the velocity, so it bends the path but never does work. In a uniform magnetic field this produces a circular orbit whose period does not depend on speed. Adding a perpendicular electric field makes the orbit drift sideways at E/B for every particle, whatever its charge or mass. Combining the two effects gives two classic instruments: a velocity selector that passes only one speed, and a mass spectrometer that sorts ions by mass.',
@@ -705,7 +694,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: 'i\\hbar\\frac{\\partial \\psi}{\\partial t} = -\\frac{\\hbar^2}{2m}\\frac{\\partial^2 \\psi}{\\partial x^2} + V\\psi',
     summary:
       'Solve the time-dependent Schrödinger equation live for a real electron: packet spreading, tunneling through barriers, reflection above them, and resonant tunneling through two barriers.',
-    component: QuantumTunnelingLab,
+    component: lab(() => import('./quantum-tunneling'), 'QuantumTunnelingLab'),
     theory: {
       overview:
         'In quantum mechanics an electron is described by a wave function ψ(x, t), and |ψ|² gives the probability of finding it at x. The time-dependent Schrödinger equation moves ψ forward in time. A localized electron is a wave packet: a bundle of plane waves with a spread of momenta, and therefore of energies. Inside a barrier taller than the electron’s energy, the wave does not stop dead. It decays exponentially, so if the barrier is thin enough some of the wave emerges on the far side. This is tunneling, which drives scanning tunneling microscopes, flash memory and nuclear fusion in the Sun. The same wave nature makes an electron partly reflect even from a barrier it has enough energy to cross, and lets two barriers together pass more than one alone when the energy matches a resonance between them.',
@@ -779,7 +768,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: '\\hat{H}\\varphi_n = E_n\\varphi_n, \\quad \\psi(t) = \\sum_n c_n \\varphi_n e^{-iE_n t/\\hbar}',
     summary:
       'Pick energy levels to build superpositions, measure energy or position to collapse the state, and watch a scrambled wave packet reassemble perfectly at the revival time.',
-    component: QuantumBoundStatesLab,
+    component: lab(() => import('./quantum-bound-states'), 'QuantumBoundStatesLab'),
     theory: {
       overview:
         'When an electron is confined, its wave must fit the trap, so only a discrete set of energies Eₙ is allowed. That is energy quantization, the origin of atomic spectra, quantum dots and lasers. Each allowed energy has a stationary state φₙ whose probability density never changes. Any other state is a superposition Σ cₙφₙ. Because each component’s phase rotates at its own rate Eₙ/ħ, superpositions move: the density sloshes at the Bohr frequencies (Eₙ − Eₘ)/h, which are exactly the frequencies of light the system absorbs or emits. Measuring the energy returns one Eₙ with probability |cₙ|² and leaves the electron in that stationary state.',
@@ -854,7 +843,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: '\\psi_{n\\ell m} = R_{n\\ell}(r)\\,Y_{\\ell m}(\\theta,\\varphi), \\quad E_n = -\\frac{13.6\\ \\text{eV}}{n^2}',
     summary:
       'Electron clouds sampled from exact wave functions, Bohr vs. Schrödinger radii, computed selection rules and lifetimes, and a hydrogen spectrum you build one photon at a time.',
-    component: HydrogenAtomLab,
+    component: lab(() => import('./hydrogen-atom'), 'HydrogenAtomLab'),
     theory: {
       overview:
         'Bohr pictured the electron in hydrogen on fixed circular orbits. In 1926 Schrödinger replaced them with standing waves of the electron around the proton. Solving his equation for the Coulomb potential gives wave functions labelled by three quantum numbers: n sets the energy and size, l the shape (s, p, d, f) and m the orientation. |ψ|² is a probability cloud, not a path. The energies agree exactly with Bohr’s formula, but the electron has no orbit: a 1s electron is most likely found at Bohr’s radius a₀, yet it can be anywhere. Light is emitted when the atom is in a superposition of two levels: its charge cloud then oscillates at ΔE/h and radiates a photon of exactly that frequency. That is why hydrogen glows at only a few sharp wavelengths.',
@@ -929,7 +918,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: 'P(x) = |\\psi_1(x) + \\psi_2(x)|^2 \\neq |\\psi_1|^2 + |\\psi_2|^2',
     summary:
       'Electrons build an interference pattern dot by dot (Bach et al. 2013 geometry). Close a slit, switch on a which-path detector, or move the screen in close to see the slits’ shadows.',
-    component: ElectronDoubleSlitLab,
+    component: lab(() => import('./electron-double-slit'), 'ElectronDoubleSlitLab'),
     theory: {
       overview:
         'Feynman called the double-slit experiment the "only mystery" of quantum mechanics. Every electron is detected as a single dot at one place on the screen, so it behaves like a particle. But where the dots land follows |ψ₁ + ψ₂|²: the waves from both slits add before squaring, producing bright and dark fringes no particle picture can explain. The pattern appears even when electrons pass through one at a time, so each electron interferes with itself. If anything records which slit the electron used, the interference term disappears and the screen shows just the sum of two single-slit patterns. The more which-path information is available (D), the lower the fringe visibility (V), with V² + D² ≤ 1.',
@@ -1004,7 +993,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: 'EI\\,\\frac{d^2 w}{dx^2} = -M(x), \\qquad \\sigma = \\frac{M y}{I}',
     summary:
       'Shear force, bending moment and deflection diagrams update together as you load a beam. Inspect σ(y) and τ(y) at any section, compare I-beams, tubes and timber, roll a load across the span and balance an overhang.',
-    component: BeamBendingLab,
+    component: lab(() => import('./beam-bending'), 'BeamBendingLab'),
     theory: {
       overview:
         'A beam carries load by bending. Cut it anywhere and the two pieces must hold each other in equilibrium through an internal shear force V and bending moment M. For the statically determinate beams here, statics alone fixes V(x) and M(x). The material and the shape of the cross-section decide only how much the beam bends and how highly it is stressed. Bending stress grows linearly from zero at the neutral axis to a maximum at the outer fibres, which is why I-beams put most of their material in flanges far from the axis. Shear stress is largest at the neutral axis and is carried mostly by the web. Engineers check two separate things: strength (does the stress stay below yield, with a safety margin?) and stiffness (does the beam sag less than about span/360?).',
@@ -1079,7 +1068,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: '\\sigma_t = \\sigma_e(1+e), \\qquad \\frac{d\\sigma_t}{d\\varepsilon_t} = \\sigma_t',
     summary:
       'Pull a specimen to fracture and read off E, yield strength, UTS, elongation and toughness. Watch a Lüders band sweep through steel and a neck form at the maximum load, unload and reload to see work hardening, and compare five materials on one chart.',
-    component: TensileTestLab,
+    component: lab(() => import('./tensile-test'), 'TensileTestLab'),
     theory: {
       overview:
         'The tensile test is the workhorse of materials engineering. A specimen is pulled at a steady rate while a load cell measures the force and an extensometer measures the stretch. The stress–strain curve shows, in order: a straight elastic line (Hooke’s law, slope E); yielding, where dislocations start to move (low-carbon steel shows a sharp upper yield point and a Lüders band that sweeps along the bar); uniform plastic stretching with strain hardening; necking at the maximum load; and fracture. Engineering stress divides the force by the original area, so it falls once the neck forms, while the true stress in the neck keeps rising until the specimen breaks. One curve gives stiffness, yield strength, tensile strength, ductility and toughness.',
@@ -1155,7 +1144,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: 'k = A\\,e^{-E_a/RT}',
     summary:
       'A reactive gas of molecules in which A + B → C + D only when a collision beats the activation energy. Find the reaction order, build an Arrhenius plot from your own measured k, add a catalyst, and set off a thermal runaway.',
-    component: ReactionKineticsLab,
+    component: lab(() => import('./reaction-kinetics'), 'ReactionKineticsLab'),
     theory: {
       overview:
         'Why do reactions speed up so much when heated, and what does a catalyst actually do? Here the answer comes from the molecules themselves. A and B fly around a box as hard disks and react only if they collide hard enough: the kinetic energy of their approach along the line joining their centres must reach the activation energy Eₐ, and they must be suitably oriented (steric factor p). Most collisions just bounce. The share of collisions energetic enough is e^(−Eₐ/RT), which is why heating by a few hundred kelvin can multiply the rate many times, and why lowering Eₐ with a catalyst works so well. Counting molecules over time gives the rate law, its order and the rate constant; repeating at several temperatures gives an Arrhenius plot.',
@@ -1233,7 +1222,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: 'Q \\to K = e^{-\\Delta G^\\circ/RT}',
     summary:
       'Disturb two classic equilibria with real thermodynamic data: N₂O₄ ⇌ 2NO₂ in a syringe and the Haber–Bosch synthesis of ammonia. Change volume, pressure, temperature and amounts, add inert gas or a catalyst, and watch Q relax to K while forward and reverse rates meet.',
-    component: ChemicalEquilibriumLab,
+    component: lab(() => import('./chemical-equilibrium'), 'ChemicalEquilibriumLab'),
     theory: {
       overview:
         'A reversible reaction never stops. It reaches a state where the forward and reverse reactions run at the same rate, so the composition holds still. The reaction quotient Q describes where a mixture is now; the equilibrium constant K, fixed by temperature alone, describes where it is heading. Le Chatelier’s principle sums up how an equilibrium responds to a disturbance: it shifts so as to partly undo it. Squeeze it and it makes fewer gas molecules; heat it and it runs in its endothermic direction; add a substance and it consumes some of it. Here you can disturb two classic systems, the brown NO₂/N₂O₄ mixture in a syringe and the Haber–Bosch ammonia synthesis, and watch Q relax back to K.',
@@ -1308,7 +1297,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: '\\Delta s^2 = c^2\\Delta t^2 - \\Delta x^2, \\quad \\gamma = \\frac{1}{\\sqrt{1-\\beta^2}}',
     summary:
       'Resolve the Twin and Barn–Pole paradoxes on live Minkowski spacetime diagrams, compare Earth vs. muon rest frames, and drag spacetime events across invariant hyperbolas.',
-    component: SpecialRelativityLab,
+    component: lab(() => import('./special-relativity'), 'SpecialRelativityLab'),
     theory: {
       overview:
         'Einstein’s two postulates—that the laws of physics and the speed of light c are identical in every inertial frame—force space and time to mix into a single four-dimensional geometry: Minkowski spacetime. Different observers disagree on elapsed time (time dilation), lengths (Lorentz contraction), and even whether distant events happen simultaneously, yet every observer measures the exact same invariant spacetime interval Δs² = c²Δt² − Δx².',
@@ -1386,7 +1375,7 @@ export const SIMULATIONS: SimulationEntry[] = [
       'V_{\\text{eff}}(r) = \\left(1 - \\frac{r_s}{r}\\right)\\!\\left(1 + \\frac{\\ell^2}{r^2}\\right), \\quad r_{\\text{ISCO}} = 3\\,r_s',
     summary:
       'Integrate timelike and null geodesics in curved Schwarzschild spacetime—compare GR rosette orbits with a Newtonian twin, plunge past the event horizon, and warp starlight into an Einstein ring.',
-    component: BlackHoleGeodesicsLab,
+    component: lab(() => import('./black-hole-geodesics'), 'BlackHoleGeodesicsLab'),
     theory: {
       overview:
         'Around a non-rotating spherical mass M, Einstein’s vacuum field equations admit the exact Schwarzschild metric characterized by the Schwarzschild radius r_s = 2GM/c². Unlike Newtonian 1/r² gravity, where any angular momentum ℓ > 0 creates an impenetrable centrifugal barrier, General Relativity adds an attractive −ℓ²r_s/r³ term that causes elliptical orbits to precess, destroys stable circular orbits inside r_ISCO = 3r_s, traps light on an unstable photon sphere at 1.5r_s, and bends background starlight into lensed arcs and Einstein rings.',
@@ -1465,7 +1454,7 @@ export const SIMULATIONS: SimulationEntry[] = [
       '\\mathcal{E} = -N\\frac{d\\Phi_B}{dt}, \\qquad Z(\\omega) = \\sqrt{R^2 + \\left(\\omega L - \\frac{1}{\\omega C}\\right)^2}',
     summary:
       'Drop or hand-drag a dipole magnet through copper and superconducting coils, switch between AC slip rings and a DC split-ring commutator, and sweep a series RLC circuit through resonance.',
-    component: FaradayRlcLab,
+    component: lab(() => import('./faraday-rlc'), 'FaradayRlcLab'),
     theory: {
       overview:
         'Faraday’s law of induction reveals that a time-varying magnetic flux Φ_B generates a curling electric field and an electromotive force ℰ = −N dΦ_B/dt. By Lenz’s law, any induced current opposes the flux change that created it—converting mechanical work into electrical energy in power-plant generators, braking falling magnets without physical contact, levitating magnets above lossless superconductors, and producing sharp frequency-selective resonance when inductors pair with capacitors.',
@@ -1544,7 +1533,7 @@ export const SIMULATIONS: SimulationEntry[] = [
       '\\nabla\\cdot(\\varepsilon_r\\nabla V) = -\\frac{\\rho}{\\varepsilon_0}, \\qquad \\mathbf{E} = -\\nabla V',
     summary:
       'Drag charges on a live 2D Poisson grid, polarize a parallel-plate capacitor with a dielectric slab, verify Method-of-Images surface charge on a grounded wall, and test Faraday-cage shielding.',
-    component: ElectrostaticsPoissonLab,
+    component: lab(() => import('./electrostatics-poisson'), 'ElectrostaticsPoissonLab'),
     theory: {
       overview:
         'Static electric fields obey Gauss’s law ∇·(εE) = ρ_free and are curl-free (∇ × E = 0), allowing the entire vector field to be determined from a single scalar potential V via the elliptic Poisson equation ∇·(ε_r∇V) = −ρ_free/ε₀. Conductors enforce constant potential (E = 0 inside, E ⊥ surface outside), redistributing induced surface charge σ = −ε₀ ∂V/∂n to mirror external charges, shield interior cavities, and concentrate intense fields at sharp tips.',
@@ -1623,7 +1612,7 @@ export const SIMULATIONS: SimulationEntry[] = [
       'H = -J\\sum_{\\langle i,j\\rangle} s_i s_j - h\\sum_i s_i, \\qquad T_c = \\frac{2J}{k_B\\ln(1+\\sqrt{2})}',
     summary:
       'Compare single-spin Metropolis and Wolff cluster Monte Carlo against Onsager’s exact 2D critical temperature, spontaneous magnetization, and internal energy, trace ferromagnetic hysteresis loops, and measure critical power-law spin correlations.',
-    component: IsingModelLab,
+    component: lab(() => import('./ising-model'), 'IsingModelLab'),
     theory: {
       overview:
         'The 2D Ising model is the cornerstone of statistical mechanics and universal critical phenomena: nearest-neighbor spins s_i ∈ {−1, +1} compete between exchange alignment (−J s_i s_j) and thermal entropy (k_B T). Below Onsager’s exact Curie temperature k_B T_c / J = 2 / ln(1 + √2) ≈ 2.269, Z₂ spin-flip symmetry breaks spontaneously into ordered magnetic domains; right at T_c, correlation length diverges, fractal clusters span every length scale, and correlations decay algebraically as r^(−1/4).',
@@ -1702,7 +1691,7 @@ export const SIMULATIONS: SimulationEntry[] = [
       'v^2 = GM\\left(\\frac{2}{r} - \\frac{1}{a}\\right), \\quad T^2 = \\frac{4\\pi^2}{GM}\\,a^3',
     summary:
       'Launch planets and comets around the Sun and verify all three of Kepler’s laws, fly a Hohmann transfer to Mars or Jupiter through a real launch window, and explore Lagrange points, Trojan asteroids and a gravity assist in the circular restricted three-body problem.',
-    component: OrbitalMechanicsLab,
+    component: lab(() => import('./orbital-mechanics'), 'OrbitalMechanicsLab'),
     theory: {
       overview:
         'Newton’s inverse-square gravity makes every two-body orbit a conic section with the Sun at one focus: a circle, ellipse, parabola or hyperbola, depending on whether the orbital energy ε = v²/2 − GM/r is negative or not. Conservation of angular momentum gives Kepler’s second law (equal areas in equal times), and the energy fixes the semi-major axis, which gives the third law T² ∝ a³. Spacecraft change orbits with short engine burns; the cheapest way between two circular orbits is the half-ellipse Hohmann transfer, which only works when the target planet is in the right place at launch. Add a second massive body and the motion is no longer solvable in closed form: in the frame rotating with the two primaries, five Lagrange points balance gravity against the centrifugal force, and the Jacobi constant replaces energy as the conserved quantity.',
@@ -1780,7 +1769,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: '\\frac{1}{d_o} + \\frac{1}{d_i} = \\frac{1}{f}, \\quad n_1\\sin\\theta_1 = n_2\\sin\\theta_2',
     summary:
       'Drag an object in front of lenses and mirrors and watch real and virtual images form, then switch to real glass to see spherical and chromatic aberration. Split white light with prisms and raindrops using measured glass and water data, and guide laser light down step- and graded-index fibres.',
-    component: GeometricOpticsLab,
+    component: lab(() => import('./geometric-optics'), 'GeometricOpticsLab'),
     theory: {
       overview:
         'When the wavelength of light is tiny compared with the objects it meets, light travels along rays that bend only at boundaries between media. Every ray here is traced exactly: Snell’s law in vector form at each surface, the Fresnel equations for how much light reflects, and total internal reflection when light inside a denser medium meets the boundary beyond the critical angle. The thin-lens and mirror equations are the paraxial (small-angle) limit of this exact tracing, so the lab can show both the textbook prediction and what a real spherical lens or mirror does. Refractive indices come from published Sellmeier fits, so dispersion (n depending on wavelength) is real: it spreads white light into a spectrum in a prism, makes rainbows in raindrops, gives real lenses colour fringes, and in optical fibres the different ray angles arrive at different times.',
@@ -1859,7 +1848,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: 'p + \\tfrac{1}{2}\\rho v^2 + \\rho g z = \\text{const}, \\quad A_1 v_1 = A_2 v_2',
     summary:
       'Squeeze water through a Venturi throat and watch the piezometer tubes and energy line respond, compare a Venturi with an orifice plate, drive the throat into cavitation, drain a tank through holes and a siphon, and inject dye to see laminar flow turn turbulent.',
-    component: BernoulliFlowLab,
+    component: lab(() => import('./bernoulli-flow'), 'BernoulliFlowLab'),
     theory: {
       overview:
         'For a steady, incompressible flow, mass conservation fixes the speed: wherever a pipe narrows, the same volume per second has to pass through a smaller area, so the fluid speeds up. Bernoulli’s equation is energy conservation per unit volume along a streamline: pressure, kinetic energy and height trade off, so fast flow means low pressure. Engineers use this to measure flow with Venturi and orifice meters, and it explains why a tank empties like a falling stone (Torricelli) and why a siphon cannot lift water much more than 10 m. Real fluids are viscous, though. Friction turns mechanical energy into heat, so the energy line slopes down, and whether a pipe flow is smooth (laminar) or chaotic (turbulent) is set by the Reynolds number.',
@@ -1938,7 +1927,7 @@ export const SIMULATIONS: SimulationEntry[] = [
     equationPreview: 'x(t) = \\frac{a}{\\sqrt{(1 - r^2)^2 + (2\\zeta r)^2}}\\cos(\\omega t - \\delta)',
     summary:
       'Pull one pendulum and watch its energy wander to its neighbour and back, excite pure normal modes, sweep a motor through resonance and watch the phase flip, then fit a tuned mass damper to a skyscraper or footbridge and compare it with an identical structure without one.',
-    component: CoupledOscillatorsLab,
+    component: lab(() => import('./coupled-oscillators'), 'CoupledOscillatorsLab'),
     theory: {
       overview:
         'Anything with mass and springiness oscillates, and when oscillators are connected they share energy. A system of coupled oscillators has special patterns of motion, its normal modes, in which every part moves at one frequency. Any other motion is a mixture of modes, and when two modes have nearly equal frequencies their mixture shows beats: energy flows back and forth between the parts. Driving an oscillator near its natural frequency makes the response grow until damping limits it; how sharp that resonance is, is measured by the quality factor Q. Engineers use this physics to protect structures: a tuned mass damper is a small extra oscillator, tuned close to the structure’s own frequency, that swings against the structure and soaks up the energy that would otherwise build up.',
