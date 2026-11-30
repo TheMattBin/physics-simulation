@@ -11,6 +11,9 @@ export interface WaveTelemetry {
 export const WAVE_NX = 180;
 export const WAVE_NY = 112;
 
+/** Starting index of the glass in the refraction preset (the UI slider starts here too). */
+export const DEFAULT_GLASS_INDEX = 1.6;
+
 /**
  * Open-boundary absorber: a 12-cell graded damping layer ending in a Mur boundary. The old
  * 8-cell multiplicative sponge in front of a hard wall reflected ~30 % of the amplitude, so the
@@ -19,9 +22,6 @@ export const WAVE_NY = 112;
  * across the detector. A gentle peak matters: stronger damping reflects off its own gradient.
  * The detector column (14 cells from the right edge) stays outside the layer.
  */
-/** Starting index of the glass in the refraction preset (the UI slider starts here too). */
-export const DEFAULT_GLASS_INDEX = 1.6;
-
 const ABSORB_CELLS = 12;
 const ABSORB_PEAK = 0.1;
 
@@ -228,6 +228,13 @@ export class WaveTank2D {
         mur(x, nx + x);
         mur((ny - 1) * nx + x, (ny - 2) * nx + x);
       }
+      // Corners: the 9-point stencil reads them diagonally, so a corner left at u = 0 would act
+      // as a small reflector. Take the mean of the two edge cells beside it.
+      const last = ny * nx - 1;
+      uNext[0] = 0.5 * (uNext[1] + uNext[nx]);
+      uNext[nx - 1] = 0.5 * (uNext[nx - 2] + uNext[2 * nx - 1]);
+      uNext[last - nx + 1] = 0.5 * (uNext[last - nx + 2] + uNext[last - 2 * nx + 1]);
+      uNext[last] = 0.5 * (uNext[last - 1] + uNext[last - nx]);
 
       // Swap ring of 3 buffers
       this.uPrev = u;
