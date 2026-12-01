@@ -2309,6 +2309,80 @@ export const SIMULATIONS: SimulationEntry[] = [
       ],
     },
   },
+  {
+    id: 'photoelectric-blackbody',
+    title: 'Photons: The Photoelectric Effect & Blackbody Radiation',
+    subtitle:
+      'Shine light of any colour and brightness on a metal and measure the electrons it frees, find Planck’s constant from a Millikan plot, then heat a blackbody from the cosmic background to a blue star and watch classical physics fail.',
+    domain: 'quantum',
+    level: 'HS / University',
+    status: 'ready',
+    phase: 'Phase 18',
+    tags: ['Photoelectric Effect', 'Planck’s Constant', 'Blackbody Spectrum', 'Ultraviolet Catastrophe'],
+    equationPreview: 'eV_s = hf - \\phi, \\qquad B_\\lambda = \\frac{2hc^2}{\\lambda^5}\\,\\frac{1}{e^{hc/\\lambda kT} - 1}',
+    summary:
+      'A vacuum phototube with seven cathode metals, a monochromator and mercury lines, a retarding voltage and a noisy picoammeter: find each stopping voltage and measure h from the slope of a Millikan plot. Then the Planck spectrum from 2.7 K to 40,000 K, against the Rayleigh–Jeans and Wien laws, with true blackbody colours and photons sampled one by one.',
+    component: lab(() => import('./photoelectric-blackbody'), 'PhotoelectricBlackbodyLab'),
+    theory: {
+      overview:
+        'Two experiments forced physics to accept that light comes in lumps. A hot object’s glow, blackbody radiation, has a spectrum that classical physics could not explain: sharing energy equally among all the possible light waves in a cavity predicts infinitely much ultraviolet. In 1900 Planck fixed this by letting light of frequency f be emitted only in packets of energy hf, so the high-frequency waves, each needing a large packet, are almost never excited. In 1905 Einstein took the packets literally to explain the photoelectric effect: light frees electrons from a metal only if its frequency is high enough, however bright it is, and the fastest electrons’ energy rises with frequency, not brightness. Each photon gives all its energy hf to one electron, which needs at least the work function φ to escape. Millikan, who set out to disprove the idea, confirmed Einstein’s equation in 1916 and measured h from it.',
+      equations: [
+        {
+          label: 'Einstein’s Photoelectric Equation',
+          latex: '\\begin{gathered} K_{\\max} = hf - \\phi = eV_s \\\\ f_0 = \\frac{\\phi}{h}, \\qquad \\lambda_0 = \\frac{hc}{\\phi} \\end{gathered}',
+          explanation:
+            'A photon gives its whole energy hf to one electron. The most energetic electrons come from the top of the metal’s electron sea, and leave with hf − φ. A retarding voltage V_s that stops even these measures K_max. Below the threshold frequency f₀ nothing escapes, however bright the light.',
+        },
+        {
+          label: 'Brightness Sets the Current',
+          latex: '\\begin{gathered} I_{\\text{sat}} = e\\,Y\\,\\frac{P}{hf}, \\qquad \\frac{I(V)}{I_{\\text{sat}}} = \\left(\\frac{K_{\\max} - e|V|}{K_{\\max}}\\right)^2 \\end{gathered}',
+          explanation:
+            'More power means more photons per second, so more electrons, each with the same energies: the current grows but the stopping voltage does not move. Y is the yield (electrons per photon). For flat electrodes the current falls quadratically to zero at V_s, so √I against V is a straight line, a far better way to find V_s than looking for zero in a noisy reading.',
+        },
+        {
+          label: 'Planck’s Law',
+          latex: '\\begin{gathered} B_\\lambda = \\frac{2hc^2}{\\lambda^5}\\,\\frac{1}{e^{hc/\\lambda kT} - 1} \\\\ \\text{classical: } B_\\lambda = \\frac{2ckT}{\\lambda^4} \\to \\infty \\text{ as } \\lambda \\to 0 \\end{gathered}',
+          explanation:
+            'The number of possible light waves (modes) in a cavity grows as f². Classically each mode holds kT of energy, so the total diverges: the ultraviolet catastrophe. With energy in packets of hf, a mode holds on average hf/(e^(hf/kT) − 1), which is kT for hf ≪ kT but dies away exponentially once hf ≫ kT.',
+        },
+        {
+          label: 'Wien and Stefan–Boltzmann',
+          latex: '\\begin{gathered} \\lambda_{\\max} T = b = 2.898\\ \\text{mm·K} \\\\ M = \\sigma T^4, \\qquad \\sigma = \\frac{2\\pi^5 k^4}{15 h^3 c^2} = 5.670 \\times 10^{-8}\\ \\text{W m}^{-2}\\text{K}^{-4} \\end{gathered}',
+          explanation:
+            'Hotter bodies peak at shorter wavelengths and radiate far more: doubling T halves λ_max and multiplies the power by 16. Both follow from Planck’s law. The average photon carries 2.70 kT.',
+        },
+      ],
+      assumptions: [
+        'Phototube: flat, parallel electrodes at T = 0 (Fowler–DuBridge). An electron needs more energy across the gap than e|V|, so the collected current is I_sat((K_max − e|V|)/K_max)², and any V ≥ 0 collects every electron. Real tubes have curved electrodes, so their current keeps rising a little at positive V; thermal electrons blur the threshold by a few kT (0.03 eV); and the contact potential between the electrodes shifts every stopping voltage by the same amount, which leaves h unchanged. All of these are left out.',
+        'Work functions are typical polycrystalline values (Cs 2.1, K 2.29, Na 2.36, Ca 2.87, Mg 3.66, Zn 4.3, Cu 4.7 eV); real surfaces vary by a few tenths of an eV with cleanliness and crystal face. The yield follows Fowler’s (hf − φ)² rise near threshold and levels off at an illustrative 5 × 10⁻⁴ electrons per photon 0.5 eV above it.',
+        'The picoammeter adds Gaussian noise of 2 pA to each reading; the shot noise of the photocurrent itself is far smaller here and is ignored. The "wave picture" delay is an order-of-magnitude estimate: an atom-sized absorber (10⁻¹⁹ m²) collecting energy from light spread over a 1 cm² cathode until it has φ. Experiments since 1928 have found no delay at all, down to nanoseconds.',
+        'Blackbody: an ideal emitter (emissivity 1). The stars are shown as blackbodies at their effective temperatures, which only roughly matches their real spectra. Colours come from integrating the spectrum against the CIE 1931 colour-matching functions (the Wyman–Sloan–Shirley fit, within 0.002 in chromaticity of the Planckian locus) and converting to sRGB; brightness is shown on a log scale from the Draper point (798 K, a dull red glow in the dark) up. Single-wavelength beam colours are an approximation, since pure spectral colours lie outside what a screen can show.',
+      ],
+      experiments: [
+        {
+          title: 'Colour, Not Brightness',
+          prompt:
+            'With a sodium cathode, shine the green mercury line (546.1 nm) at full power, then the violet line (404.7 nm). With violet, sweep V at 1 µW and again at 100 µW and compare the curves. Then compare the wave-picture delay at 100 µW and at 10 nW.',
+          takeaway:
+            'Sodium needs 2.36 eV, so its threshold is 525 nm: green photons (2.27 eV) free nothing, however bright the light. Violet photons carry 3.06 eV, so electrons leave with up to 0.70 eV and a retarding 0.70 V stops them all, at 10 nW and at 100 µW alike. A hundred times the power gives a hundred times the current (16 nA instead of 0.16 nA), with the same stopping voltage. A wave would take 4 s at 100 µW, and over 10 hours at 10 nW, to pour 2.36 eV into one atom, yet the electrons appear at once.',
+        },
+        {
+          title: 'Measure Planck’s Constant',
+          prompt:
+            'For each mercury line that frees electrons from sodium, sweep V. Record the voltage where the current first looks like zero, and also the √I extrapolation (turn on Plot √I to see the straight line). Compare the two values of h from the Millikan plot.',
+          takeaway:
+            'Six lines (253.7 to 435.8 nm) free electrons, with stopping voltages from 2.53 V down to 0.48 V on a line of slope h/e. Reading "where it hits zero" gives h ≈ 6.1 × 10⁻³⁴ J·s, about 8 % low: the current dies away quadratically, so the last stretch of the curve hides in the 2 pA noise, and the hidden part grows with the stopping voltage. Extrapolating √I avoids that and gives h within about 0.3 % of 6.626 × 10⁻³⁴ J·s. The intercept gives φ ≈ 2.36 eV and a threshold of 5.7 × 10¹⁴ Hz. A different metal gives a parallel line: same h, different φ.',
+        },
+        {
+          title: 'The Ultraviolet Catastrophe',
+          prompt:
+            'Step through the sources from the cosmic background to Rigel with Rayleigh–Jeans on. Note λ_max, the visible share and the total power. Pin the Sun and the light bulb to compare them, then look at the energy-per-mode chart.',
+          takeaway:
+            'The Sun (5772 K) peaks at 502 nm and puts 44 % of its power into visible light. A 2700 K filament peaks at 1.07 µm and only 7 % is visible, which is why incandescent bulbs waste so much energy. Skin at 307 K peaks at 9.4 µm, the band thermal cameras use, and the cosmic background peaks at 1.06 mm, in microwaves. The classical curve agrees at long wavelengths but is 28.9 times too high at the peak and infinite in total. Planck’s packets freeze out the high-frequency modes: a mode with hf = 10 kT holds only 0.045 % of kT.',
+        },
+      ],
+    },
+  },
 ];
 
 export function getSimulationById(id: string): SimulationEntry | undefined {
