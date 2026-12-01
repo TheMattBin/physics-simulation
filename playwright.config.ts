@@ -22,6 +22,9 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}/`,
     viewport: { width: 1400, height: 1000 },
+    // Offline mode has its own spec (e2e/offline.spec.ts, which opts in with 'allow'); blocking
+    // the service worker elsewhere lets route.abort() test chunk-load failures directly.
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 1000 } } }],
