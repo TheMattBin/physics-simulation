@@ -74,7 +74,8 @@ src/
     ├── sound-waves/        # Tier 1: Exact string & pipe standing waves, Fourier/beats, retarded-time Doppler & Mach cone; Web Audio playback (audio.ts)
     ├── dc-circuits/        # Tier 1: Breadboard circuit builder (MNA + exact modal RC transients), RC energy split, cells' EMF & internal resistance
     ├── radioactive-decay/  # Tier 1: Exact random lifetimes & Poisson counting, decay chains via non-negative matrix exponential (Tc generator, U-238 series), radiocarbon dating; Geiger clicks (geiger.ts)
-    └── rotational-dynamics/ # Tier 1: Exact rolling/slipping race, spinning platform & clutch (L conserved, exact heat), 3D heavy gyroscope (RK4 Euler angles vs exact nutation cubic)
+    ├── rotational-dynamics/ # Tier 1: Exact rolling/slipping race, spinning platform & clutch (L conserved, exact heat), 3D heavy gyroscope (RK4 Euler angles vs exact nutation cubic)
+    └── photoelectric-blackbody/ # Tier 1: Einstein photoemission with Fowler–DuBridge collection, noisy picoammeter & Millikan h fit; Planck spectrum, Wien/Stefan–Boltzmann, CIE 1931 blackbody colours
 ```
 
 ## How to Add a New Simulation

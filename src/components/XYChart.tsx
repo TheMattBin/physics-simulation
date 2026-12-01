@@ -163,12 +163,16 @@ export function XYChart({
 
       const axisTicks = (vertical: boolean, log: boolean, lo: number, hi: number) => {
         if (log) {
+          // Many decades in little space: label every stride-th decade and drop the minor lines
+          const pxPerDecade = (vertical ? pw : ph) / Math.max(1e-9, Math.log10(hi / lo));
+          const stride = Math.max(1, Math.ceil((vertical ? 42 : 16) / pxPerDecade));
           for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) {
             for (let m = 1; m < 10; m++) {
               const v = m * Math.pow(10, e);
               if (v < lo * 0.999 || v > hi * 1.001) continue;
               const major = m === 1;
-              const show = major || (Math.log10(hi / lo) < 2.2 && (m === 2 || m === 5));
+              if (!major && pxPerDecade < 24) continue;
+              const show = (major && e % stride === 0) || (Math.log10(hi / lo) < 2.2 && (m === 2 || m === 5));
               grid(vertical, v, major, false, show ? fmtLog(v) : null);
             }
           }
