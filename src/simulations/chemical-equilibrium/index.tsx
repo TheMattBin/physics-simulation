@@ -99,7 +99,9 @@ export function ChemicalEquilibriumLab({ meta }: { meta: SimulationEntry }) {
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
   // Starting conditions; startState applies the ones the chosen system has controls for
-  const [volumeMl, setVolumeMl] = useShared('V', 50, num(10, 100));
+  // Up to 1000 mL: switching to Haber sets it to the reactor's gas-law volume (~300 mL), which
+  // startState ignores; for the NO₂ syringe it clamps V to the slider's 10–100 mL
+  const [volumeMl, setVolumeMl] = useShared('V', 50, num(10, 1000));
   const [tempC, setTempC] = useShared('T', 25, num(0, 627));
   const [pressure, setPressure] = useShared('P', 200, num(20, 400));
   const [catalyst, setCatalyst] = useShared('catalyst', true, bool);

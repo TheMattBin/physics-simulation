@@ -68,6 +68,17 @@ export function pair<A extends string, B extends string>(a: A, b: B, min: number
   };
 }
 
+/** A field whose value then goes through a lab's own rule (a snap away from zero, say). */
+export function refine<T>(field: Field<T>, rule: (value: T) => T): Field<T> {
+  return {
+    parse(raw) {
+      const value = field.parse(raw);
+      return value === undefined ? undefined : rule(value);
+    },
+    format: field.format,
+  };
+}
+
 /** A field that can also be empty (no preset highlighted): written as "none". */
 export function orNone<T>(field: Field<T>): Field<T | null> {
   return {

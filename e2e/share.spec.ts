@@ -106,3 +106,37 @@ test('a quantum state kept in the solver round-trips', async ({ page }) => {
   const back = await reshare(page, `#/sim/quantum-bound-states?state=${encodeURIComponent(state)}`);
   expect(back).toBe(`#/sim/quantum-bound-states?state=${state}`);
 });
+
+/** No NaN, Infinity or undefined in the lab's workspace text (see labs.spec.ts). */
+async function expectNoLeaks(page: Page) {
+  await page.waitForTimeout(400);
+  const text = (await page.getByTestId('lab-workspace').textContent()) ?? '';
+  expect(text).not.toMatch(/NaN|Infinity|undefined/);
+}
+
+test('links asking for a setup no control can make start from a safe one', async ({ page }) => {
+  // A packet far outside a 0.3 nm box projects onto nothing: start from the ground state
+  const packet = encodeURIComponent('{"type":"packet","x0":4,"sigma":0.04,"k0":0}');
+  expect(await reshare(page, `#/sim/quantum-bound-states?L=0.3&state=${packet}`)).toBe(
+    '#/sim/quantum-bound-states?L=0.3&state={"type":"levels","levels":[1]}',
+  );
+  await expectNoLeaks(page);
+  // f₂ = 0 is no lens at all: the slider's |f₂| ≥ 3 cm rule applies (and the object moves
+  // out to the two-lens layout's nearest distance, as the controls would move it)
+  expect(await reshare(page, '#/sim/geometric-optics?lens.element=two-lens&lens.f2=0')).toBe(
+    '#/sim/geometric-optics?lens.element=two-lens&lens.f2=3&lens.objectDist=24',
+  );
+  await expectNoLeaks(page);
+});
+
+test('a Haber–Bosch setup reshares unchanged', async ({ page }) => {
+  // Switching system sets V to the reactor's gas-law volume (about 300 mL, past the NO₂
+  // syringe's 100 mL), which the link carries though only the syringe uses it
+  await page.goto('./#/sim/chemical-equilibrium');
+  await page.getByRole('button', { name: 'Haber–Bosch (NH₃)' }).click();
+  await page.getByTestId('lab-transport').getByRole('button', { name: 'Share' }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  const first = decodeURIComponent(link.slice(link.indexOf('#')));
+  expect(first).toMatch(/V=\d{3}/);
+  expect(await reshare(page, first)).toBe(first);
+});
