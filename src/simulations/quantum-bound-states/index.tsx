@@ -241,14 +241,26 @@ export function QuantumBoundStatesLab({ meta }: { meta: SimulationEntry }) {
   const initialSpec = useSharedRef<StateSpec>('state', PRESETS[0].spec, STATE_FIELD, () => labRef.current.spec);
   // Built once from the starting setup (a useRef argument would rebuild it on every render).
   // A shallow finite well binds fewer levels than a link may ask for: keep the bound ones.
+  // A link can also ask for a state this potential can't hold: a coherent state outside the
+  // oscillator, or a packet outside a narrow box (its projection is empty, so its
+  // normalisation is 0/0). Those start from the ground state instead.
   const [initialLab] = useState((): BLab => {
     const basis = buildBasis(params);
+    const ground: StateSpec = { type: 'levels', levels: [1] };
     let spec: StateSpec = initialSpec;
     if (spec.type === 'levels') {
       const levels = spec.levels.filter((n) => n <= basis.boundCount);
-      spec = { type: 'levels', levels: levels.length > 0 ? levels : [1] };
+      spec = levels.length > 0 ? { type: 'levels', levels } : ground;
     }
-    return makeLab(params, basis, prepareState(basis, spec, params), spec);
+    if (spec.type === 'coherent' && params.kind !== 'harmonic') spec = ground;
+    let coeffs = prepareState(basis, spec, params);
+    const usable =
+      coeffs.capture > 1e-6 && coeffs.re.every(Number.isFinite) && coeffs.im.every(Number.isFinite);
+    if (!usable) {
+      spec = ground;
+      coeffs = prepareState(basis, spec, params);
+    }
+    return makeLab(params, basis, coeffs, spec);
   });
   const labRef = useRef<BLab>(initialLab);
   const runningRef = useRef(running);

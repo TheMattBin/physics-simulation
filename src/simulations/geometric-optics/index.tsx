@@ -94,12 +94,15 @@ const BASE_LENS: LensParams = {
 
 /**
  * The rules every lens setup keeps (applied on each change, and to a share link's setup):
- * a parabolic surface only on mirrors, and the lens separation and object distance inside
- * the ranges the layout allows.
+ * a parabolic surface only on mirrors, no second lens weaker than |f₂| = 3 cm (f₂ = 0 is
+ * no lens at all), an object at least 0.5 cm tall, and the lens separation and object
+ * distance inside the ranges the layout allows.
  */
 function normalizeLens(p: LensParams): LensParams {
   const next = { ...p };
   if (next.model === 'parabolic' && !isMirror(next.element)) next.model = 'spherical';
+  if (Math.abs(next.f2) < 3) next.f2 = next.f2 < 0 ? -3 : 3;
+  if (Math.abs(next.objectHeight) < 0.5) next.objectHeight = 0.5;
   next.separation = clamp(next.separation, stepCeil(minLensSeparation(next)), 60);
   const lay = lensLayout(next);
   next.objectDist = clamp(next.objectDist, stepCeil(minObjectDistance(next)), lay.objMax);
@@ -992,7 +995,7 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
               unit=" cm"
               precision={1}
               hint="Negative f₂ makes a Galilean telescope (diverging eyepiece)."
-              onChange={(v) => updateLens({ f2: Math.abs(v) < 3 ? (v < 0 ? -3 : 3) : v })}
+              onChange={(v) => updateLens({ f2: v })}
             />
             <ParameterSlider label="Lens Separation" value={lens.separation} min={stepCeil(minLensSeparation(lens))} max={60} step={0.5} unit=" cm" precision={1} onChange={(v) => updateLens({ separation: v })} />
           </>
@@ -1010,7 +1013,7 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
               hint="Or drag the green object arrow on the canvas."
               onChange={(v) => updateLens({ objectDist: v })}
             />
-            <ParameterSlider label="Object Height" value={lens.objectHeight} min={-10} max={10} step={0.5} unit=" cm" precision={1} onChange={(v) => updateLens({ objectHeight: Math.abs(v) < 0.5 ? 0.5 : v })} />
+            <ParameterSlider label="Object Height" value={lens.objectHeight} min={-10} max={10} step={0.5} unit=" cm" precision={1} onChange={(v) => updateLens({ objectHeight: v })} />
           </>
         ) : (
           <ParameterSlider label="Beam Angle α" value={lens.beamAngleDeg} min={-10} max={10} step={0.5} unit="°" precision={1} onChange={(v) => updateLens({ beamAngleDeg: v })} />

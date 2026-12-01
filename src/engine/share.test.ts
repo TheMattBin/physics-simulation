@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bool, formatNumber, json, num, oneOf, orNone, pair, readField, setupQuery, shareUrl } from './share.ts';
+import { bool, formatNumber, json, num, oneOf, orNone, pair, readField, refine, setupQuery, shareUrl } from './share.ts';
 
 test('numbers are written short and read back within the slider range', () => {
   const field = num(0.5, 4);
@@ -36,6 +36,14 @@ test('a position is written as two clamped coordinates', () => {
   assert.deepEqual(event.parse('-2,1.5'), { x: -2, ct: 1.5 });
   assert.deepEqual(event.parse('20,0'), { x: 9.2, ct: 0 });
   for (const bad of ['1', '1,2,3', '1,', 'a,b']) assert.equal(event.parse(bad), undefined, bad);
+});
+
+test("a refined field applies the lab's rule after parsing", () => {
+  const charge = refine(num(-3.5, 3.5), (v) => (Math.abs(v) < 0.2 ? 0.5 : v));
+  assert.equal(charge.parse('0'), 0.5);
+  assert.equal(charge.parse('-2'), -2);
+  assert.equal(charge.parse('-9'), -3.5);
+  assert.equal(charge.parse('x'), undefined);
 });
 
 test('an optional choice is written as none when empty', () => {

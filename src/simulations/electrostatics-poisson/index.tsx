@@ -3,7 +3,7 @@ import { LabShell } from '../../components/LabShell';
 import { LivePlot } from '../../components/LivePlot';
 import { MetricCard } from '../../components/MetricCard';
 import { useShared, useSharedObject } from '../../components/share';
-import { bool, json, num, oneOf, type Field } from '../../engine/share';
+import { bool, json, num, oneOf, refine, type Field } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { clamp, syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
@@ -40,6 +40,12 @@ function outsideCage(x: number, y: number): [number, number] {
   return [-0.35 + dx * scale, y * scale];
 }
 
+/** The shielding scenario's external charge: a near-zero λ snaps to 0.5 nC/m (its slider's rule). */
+const extCharge = (v: number) => (Math.abs(v) < 0.2 ? 0.5 : v);
+
+/** A free charge's |λ| stays within its slider's 0.4–3.5 nC/m, keeping its sign. */
+const freeCharge = (v: number) => (v < 0 ? -1 : 1) * Math.min(3.5, Math.max(0.4, Math.abs(v)));
+
 const MAX_SHARED_CHARGES = 8;
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -56,7 +62,7 @@ const CHARGES_FIELD: Field<PointCharge2D[]> = {
       if (!Array.isArray(item) || item.length !== 3) return undefined;
       const [x, y, q] = [xs.parse(String(item[0])), ys.parse(String(item[1])), qs.parse(String(item[2]))];
       if (x === undefined || y === undefined || q === undefined) return undefined;
-      charges.push({ id: i + 1, x, y, qNcPerM: q });
+      charges.push({ id: i + 1, x, y, qNcPerM: freeCharge(q) });
     }
     return charges;
   },
@@ -142,7 +148,7 @@ export function ElectrostaticsPoissonLab({ meta }: { meta: SimulationEntry }) {
       submode: oneOf(['cage-closed', 'cage-gap', 'lightning-rod']),
       extChargeX: num(-DOMAIN_HALF_X + 0.14, DOMAIN_HALF_X - 0.14),
       extChargeY: num(-DOMAIN_HALF_Y + 0.14, DOMAIN_HALF_Y - 0.14),
-      extChargeNcPerM: num(-3.5, 3.5),
+      extChargeNcPerM: refine(num(-3.5, 3.5), extCharge),
       overheadPlateV: num(12, 60),
     },
     'shield',
@@ -959,8 +965,7 @@ export function ElectrostaticsPoissonLab({ meta }: { meta: SimulationEntry }) {
                   unit=" nC/m"
                   precision={2}
                   onChange={(v) => {
-                    const safeV = Math.abs(v) < 0.2 ? 0.5 : v;
-                    const next = { ...shCfg, extChargeNcPerM: safeV };
+                    const next = { ...shCfg, extChargeNcPerM: extCharge(v) };
                     setShCfg(next);
                     shCfgRef.current = next;
                     rebuildAndConverge('shielding', charges, capCfg, imgCfg, next, 180);
