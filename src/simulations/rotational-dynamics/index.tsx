@@ -14,6 +14,7 @@ import {
   analyzeGyro,
   createClutchState,
   createGyroState,
+  engageClutch,
   createRollingStates,
   evaluateSkater,
   gyroEffectivePotential,
@@ -364,7 +365,7 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
       .map((s, i) => ({ i, t: s.finishTime }))
       .filter((x): x is { i: number; t: number } => x.t !== null)
       .sort((a, b) => a.t - b.t);
-    const slip = fs ? fs.v - Math.max(0.02, race.radius) * fs.omega : 0;
+    const slip = fs && focus !== 0 ? fs.v - Math.max(0.02, race.radius) * fs.omega : null;
     metrics = (
       <div className="grid grid-cols-2 gap-2.5">
         <MetricCard
@@ -398,12 +399,12 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
           value={fmt(100 * fd.rotEnergyFraction, 1)}
           unit="%"
           color={COLORS.rot}
-          sublabel={fd.slipping ? 'less while slipping' : 'β / (1 + β) when rolling'}
+          sublabel={fd.slipping ? `slipping: below the rolling β/(1+β) = ${fmt((100 * fd.spec.beta) / (1 + fd.spec.beta), 1)} %` : 'β / (1 + β) when rolling'}
         />
         <MetricCard
           label="Slip speed v − Rω"
-          value={fmt(slip, 3)}
-          unit="m/s"
+          value={slip === null ? 'n/a' : fmt(slip, 3)}
+          unit={slip === null ? undefined : 'm/s'}
           color={fd.slipping ? '#fbbf24' : '#64748b'}
           sublabel={`energy book-keeping error ${worstDrift.toExponential(1)}`}
         />
@@ -744,9 +745,16 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
         />
         <MetricCard
           label="Time to Lock"
-          value={c.engaged ? (c.locked ? 'locked' : 'slipping') : 'not engaged'}
+          value={
+            c.lockedAt !== null && c.engagedAt !== null
+              ? fmt(c.lockedAt - c.engagedAt, 3)
+              : c.engaged && c.engagedAt !== null
+                ? `${fmt(c.t - c.engagedAt, 2)}…`
+                : 'not engaged'
+          }
+          unit={c.engaged ? 's' : undefined}
           color="#94a3b8"
-          sublabel={`predicted ${fmt(clutchPred.lockDuration, 2)} s = I_red |Δω| / τ`}
+          sublabel={`predicted I_red |Δω| / τ = ${fmt(clutchPred.lockDuration, 3)} s`}
         />
       </div>
     );
@@ -772,7 +780,7 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
             type="button"
             disabled={c.engaged}
             onClick={() => {
-              rt.cl = { ...rt.cl, engaged: true, locked: Math.abs(rt.cl.omega1 - rt.cl.omega2) < 1e-12 };
+              rt.cl = engageClutch(rt.cl);
               setRunning(true);
               setTick((n) => n + 1);
             }}
@@ -788,7 +796,7 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
           <div className="text-xs font-medium text-slate-300">Presets</div>
           <div className="flex flex-wrap gap-1.5">
             {CLUTCH_PRESETS.map((p) => (
-              <button key={p.id} type="button" onClick={() => setClutch(p.p)} className={pillBtn(false)}>
+              <button key={p.id} type="button" onClick={() => setClutch({ ...p.p })} className={pillBtn(false)}>
                 {p.label}
               </button>
             ))}
@@ -819,6 +827,7 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
     const drift = Math.abs(E - g.E0) / (Math.abs(g.E0) + gyroInert.mgl);
     const measuredPrec = st.t > 0 ? st.phi / st.t : NaN;
     const launch = LAUNCHES.find((l) => l.id === gyro.launchMode)!;
+    const steadyImpossible = gyro.launchMode === 'steady' && !gyroInfo.canPrecessSteadily;
     metrics = (
       <div className="grid grid-cols-2 gap-2.5">
         <MetricCard
@@ -927,7 +936,11 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
               </button>
             ))}
           </div>
-          <p className="text-[11px] leading-snug text-slate-500">{launch.hint}</p>
+          <p className={`text-[11px] leading-snug ${steadyImpossible ? 'text-amber-300/90' : 'text-slate-500'}`}>
+            {steadyImpossible
+              ? `Spin is below ω_c = ${fmt(gyroInfo.criticalSpinOmega, 1)} rad/s, so no steady precession exists at this tilt: launched at the fast-top rate mgl/L₃ instead, it nutates.`
+              : launch.hint}
+          </p>
         </div>
         <ParameterSlider
           label="Spin ω_s"
