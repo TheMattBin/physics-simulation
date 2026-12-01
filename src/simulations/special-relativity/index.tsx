@@ -390,6 +390,8 @@ export function SpecialRelativityLab({ meta }: { meta: SimulationEntry }) {
             title="Proper Clock Aging: Earth Twin A vs. Traveler Twin B & B's Simultaneous Earth Time"
             yUnit="yr"
             version={telemetryTick}
+            // Sampled in Earth-frame time, which is also twin A's age
+            x={{ label: 'Earth-frame time t', unit: 'yr', values: buffers.ageA.toArray() }}
             series={[
               { label: 'Earth Twin A (τ_A)', color: '#38bdf8', values: buffers.ageA.toArray() },
               { label: 'Traveler Twin B (τ_B)', color: '#818cf8', values: buffers.ageB.toArray() },

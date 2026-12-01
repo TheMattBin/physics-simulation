@@ -99,6 +99,7 @@ export function WindTunnelLab({ meta }: { meta: SimulationEntry }) {
 
   const cdBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));
   const clBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));
+  const stepBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));
 
   const runningRef = useRef(running);
   runningRef.current = running;
@@ -129,6 +130,7 @@ export function WindTunnelLab({ meta }: { meta: SimulationEntry }) {
     simRef.current.resetFlow();
     cdBufRef.current.clear();
     clBufRef.current.clear();
+    stepBufRef.current.clear();
   }, []);
 
   const drawFrame = useCallback(() => {
@@ -301,6 +303,7 @@ export function WindTunnelLab({ meta }: { meta: SimulationEntry }) {
         frame++;
         if (frame % 3 === 0) {
           const tel = simRef.current.getTelemetry();
+          stepBufRef.current.push(tel.stepCount);
           cdBufRef.current.push(tel.cd);
           clBufRef.current.push(tel.cl);
           setTelemetry((prev) => ({ ...tel, plotVersion: prev.plotVersion + 1 }));
@@ -330,6 +333,7 @@ export function WindTunnelLab({ meta }: { meta: SimulationEntry }) {
     setRunning(false);
     simRef.current.step(8);
     const tel = simRef.current.getTelemetry();
+    stepBufRef.current.push(tel.stepCount);
     cdBufRef.current.push(tel.cd);
     clBufRef.current.push(tel.cl);
     setTelemetry((prev) => ({ ...tel, plotVersion: prev.plotVersion + 1 }));
@@ -340,6 +344,7 @@ export function WindTunnelLab({ meta }: { meta: SimulationEntry }) {
     simRef.current.resetFlow();
     cdBufRef.current.clear();
     clBufRef.current.clear();
+    stepBufRef.current.clear();
     const tel = simRef.current.getTelemetry();
     setTelemetry((prev) => ({ ...tel, plotVersion: prev.plotVersion + 1 }));
     drawFrame();
@@ -421,9 +426,10 @@ export function WindTunnelLab({ meta }: { meta: SimulationEntry }) {
           yUnit="C_D, C_L"
           height={150}
           version={telemetry.plotVersion}
+          x={{ label: 'LBM time step', values: stepBufRef.current.toArray() }}
           series={[
-            { label: 'Drag Coeff C_D', color: '#fb7185', values: cdBufRef.current.toArray() },
-            { label: 'Lift Coeff C_L', color: '#34d399', values: clBufRef.current.toArray() },
+            { label: 'Drag Coeff C_D', color: '#fb7185', values: cdBufRef.current.toArray(), unit: '' },
+            { label: 'Lift Coeff C_L', color: '#34d399', values: clBufRef.current.toArray(), unit: '' },
           ]}
         />
       }

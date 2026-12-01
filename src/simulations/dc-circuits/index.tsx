@@ -189,6 +189,7 @@ export function DcCircuitsLab({ meta }: { meta: SimulationEntry }) {
     scopeId: -1,
     scopeV: new RingBuffer<number>(360),
     scopeI: new RingBuffer<number>(360),
+    scopeT: new RingBuffer<number>(360),
     frame: 0,
     drag: null as null | { tool: Tool; last: number },
     hover: null as null | { x: number; y: number; edge: [number, number] | null; node: number | null },
@@ -237,10 +238,12 @@ export function DcCircuitsLab({ meta }: { meta: SimulationEntry }) {
     );
     rt.scopeV.clear();
     rt.scopeI.clear();
+    rt.scopeT.clear();
   }, [an, rt]);
   useEffect(() => {
     rt.scopeV.clear();
     rt.scopeI.clear();
+    rt.scopeT.clear();
   }, [scopeId, rt]);
 
   // Throwing the switch or changing R, C or ε restarts the RC record from the present charge
@@ -288,6 +291,7 @@ export function DcCircuitsLab({ meta }: { meta: SimulationEntry }) {
       if (h > 0 && ++rt.frame % 2 === 0) {
         const si = A.parts.findIndex((p) => p.id === L.scopeId);
         if (si >= 0) {
+          rt.scopeT.push(rt.t);
           rt.scopeV.push(partVoltage(A, sol, si, rt.capV));
           rt.scopeI.push(Number.isFinite(sol.I[si]) ? sol.I[si] : NaN);
         }
@@ -716,6 +720,7 @@ export function DcCircuitsLab({ meta }: { meta: SimulationEntry }) {
             <LivePlot
               title={`Voltage: ${partName(scopePart)}`}
               yUnit="V"
+              x={{ label: 'Time', unit: 's', values: rt.scopeT.toArray() }}
               series={[{ label: scopePart.kind === 'battery' ? 'terminal V' : 'V', color: '#a78bfa', values: rt.scopeV.toArray() }]}
               version={tick}
               height={120}
@@ -723,6 +728,7 @@ export function DcCircuitsLab({ meta }: { meta: SimulationEntry }) {
             <LivePlot
               title={`Current: ${partName(scopePart)}`}
               yUnit={sc.unit}
+              x={{ label: 'Time', unit: 's', values: rt.scopeT.toArray() }}
               series={[{ label: 'I', color: '#38bdf8', values: Iv.map((x) => x * sc.f) }]}
               version={tick}
               height={120}
@@ -1083,6 +1089,7 @@ export function DcCircuitsLab({ meta }: { meta: SimulationEntry }) {
           rt.phase.clear();
           rt.scopeV.clear();
           rt.scopeI.clear();
+          rt.scopeT.clear();
         } else if (scenario === 'rc') {
           restartRc(0);
           setRcMode('charge');

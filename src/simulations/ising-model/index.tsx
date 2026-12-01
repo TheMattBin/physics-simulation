@@ -107,6 +107,7 @@ export function IsingModelLab({ meta }: { meta: SimulationEntry }) {
   const [buffers] = useState(() => ({
     magSeries: new RingBuffer<number>(PLOT_CAP),
     energySeries: new RingBuffer<number>(PLOT_CAP),
+    sweepSeries: new RingBuffer<number>(PLOT_CAP),
   }));
 
   const resetEnsembleAndBurnIn = useCallback((nextCfg?: IsingConfig) => {
@@ -125,6 +126,7 @@ export function IsingModelLab({ meta }: { meta: SimulationEntry }) {
     (activeCfg: IsingConfig, sc: IsingScenario) => {
       const rt = runtimeRef.current;
       const obs = computeInstantObservables(rt.lattice, activeCfg);
+      buffers.sweepSeries.push(rt.lattice.sweeps);
       buffers.magSeries.push(sc === 'hysteresis' ? obs.magnetization : obs.orderParameter);
       buffers.energySeries.push(obs.energyPerSpin);
 
@@ -382,6 +384,7 @@ export function IsingModelLab({ meta }: { meta: SimulationEntry }) {
         rt.hysteresisTotalPhase = 0;
         buffers.magSeries.clear();
         buffers.energySeries.clear();
+        buffers.sweepSeries.clear();
         resetEnsembleAndBurnIn();
         setRunning(true);
         setTelemetryTick((n) => n + 1);
@@ -444,6 +447,7 @@ export function IsingModelLab({ meta }: { meta: SimulationEntry }) {
         <LivePlot
           title="Monte Carlo Time Series: Order Parameter & Internal Energy per Spin u(t)"
           version={telemetryTick}
+          x={{ label: 'Monte Carlo sweep', values: buffers.sweepSeries.toArray() }}
           series={[
             {
               label:

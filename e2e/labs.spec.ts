@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { SIMULATIONS } from '../src/simulations/registry.ts';
 
@@ -252,6 +253,47 @@ test('a lab chunk that fails to load shows the recoverable error screen', async 
   await page.goto('./#/sim/double-pendulum');
   await expect(page.getByText('Lab failed to start')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
+});
+
+/** Clicks the CSV button of the chart titled `title` and returns the file's name and rows. */
+async function downloadChartCsv(page: Page, title: string) {
+  const chart = page
+    .locator('h4', { hasText: title })
+    .locator('xpath=ancestor::div[contains(@class, "rounded-xl")][1]');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    chart.getByRole('button', { name: 'CSV' }).click(),
+  ]);
+  const text = await readFile(await download.path(), 'utf8');
+  expect(text.startsWith('\uFEFF'), 'UTF-8 byte-order mark for Excel').toBe(true);
+  const rows = text.slice(1).trimEnd().split('\r\n').map((line) => line.split(','));
+  return { name: download.suggestedFilename(), header: rows[0], data: rows.slice(1).map((r) => r.map(Number)) };
+}
+
+test('a live plot exports its samples against simulated time', async ({ page }) => {
+  await page.goto('./#/sim/double-pendulum');
+  await page.waitForTimeout(1500);
+  const csv = await downloadChartCsv(page, 'Mechanical Energy Conservation');
+  expect(csv.name).toBe('double-pendulum-mechanical-energy-conservation.csv');
+  expect(csv.header).toEqual(['Time (s)', 'Total E = T + V (J)', 'Kinetic T (J)', 'Potential V (J)']);
+  expect(csv.data.length).toBeGreaterThan(20);
+  for (const [i, [t, total, kinetic, potential]] of csv.data.entries()) {
+    if (i > 0) expect(t, 'time never runs backwards').toBeGreaterThanOrEqual(csv.data[i - 1][0]);
+    // Undamped by default: E = T + V in every row, and E constant (RK4 drift ≪ 0.1 %)
+    expect(Math.abs(kinetic + potential - total)).toBeLessThan(1e-6 * Math.abs(total) + 1e-9);
+    expect(Math.abs(total - csv.data[0][1])).toBeLessThan(1e-3 * Math.abs(csv.data[0][1]));
+  }
+  expect(csv.data.at(-1)![0]).toBeGreaterThan(csv.data[0][0]);
+});
+
+test('a static chart exports each series against its x axis', async ({ page }) => {
+  await page.goto('./#/sim/sound-waves');
+  const csv = await downloadChartCsv(page, 'What the bridge hears');
+  expect(csv.name).toMatch(/^sound-waves-what-the-bridge-hears.*\.csv$/);
+  // Its series sit on different x grids, so each gets an x, y column pair
+  expect(csv.header.slice(0, 2)).toEqual(['harmonics: frequency (Hz)', 'harmonics: relative amplitude']);
+  expect(csv.data.length).toBeGreaterThan(0);
+  expect(csv.data[0].every(Number.isFinite), 'the first row is all numbers').toBe(true);
 });
 
 for (const lab of READY) {

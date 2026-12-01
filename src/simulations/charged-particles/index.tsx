@@ -229,6 +229,7 @@ export function ChargedParticlesLab({ meta }: { meta: SimulationEntry }) {
   flagsRef.current = { showVectors, showTheory };
 
   const [buffers] = useState(() => ({
+    tMicros: new RingBuffer<number>(PLOT_CAPACITY),
     vx: new RingBuffer<number>(PLOT_CAPACITY),
     vy: new RingBuffer<number>(PLOT_CAPACITY),
     speed: new RingBuffer<number>(PLOT_CAPACITY),
@@ -248,6 +249,7 @@ export function ChargedParticlesLab({ meta }: { meta: SimulationEntry }) {
     if (!pr || pr.state !== 'flying') return;
     const ke = eV(kineticEnergy(pr));
     const pe = eV(potentialEnergy(pr, paramsRef.current) - lab.diag.u0);
+    buffers.tMicros.push(lab.rt.t * 1e6);
     buffers.vx.push(pr.vx / 1000);
     buffers.vy.push(pr.vy / 1000);
     buffers.speed.push(Math.hypot(pr.vx, pr.vy) / 1000);
@@ -532,6 +534,7 @@ export function ChargedParticlesLab({ meta }: { meta: SimulationEntry }) {
           yUnit="km/s"
           height={150}
           version={tm.version}
+          x={{ label: 'Time', unit: 'µs', values: buffers.tMicros.toArray() }}
           series={[
             { label: 'v_x', color: '#38bdf8', values: buffers.vx.toArray() },
             { label: 'v_y', color: '#a78bfa', values: buffers.vy.toArray() },
@@ -543,6 +546,7 @@ export function ChargedParticlesLab({ meta }: { meta: SimulationEntry }) {
           yUnit="eV"
           height={150}
           version={tm.version}
+          x={{ label: 'Time', unit: 'µs', values: buffers.tMicros.toArray() }}
           series={[
             { label: 'KE', color: '#f59e0b', values: buffers.ke.toArray() },
             { label: 'qΔφ', color: '#f472b6', values: buffers.pe.toArray() },

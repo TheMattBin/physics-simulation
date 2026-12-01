@@ -1,17 +1,30 @@
 import { useEffect, useRef } from 'react';
 import { syncCanvasSize } from '../engine/math';
+import { timeSeriesTable } from '../engine/csv';
+import { CsvButton } from './CsvButton';
 
 export interface PlotSeries {
   label: string;
   color: string;
   values: number[];
   dashed?: boolean;
+  /** Unit for this series' CSV column when it differs from the plot's yUnit. */
+  unit?: string;
+}
+
+/** The samples' shared x values (simulated time, or position for a profile), for CSV export. */
+export interface PlotAxis {
+  label: string;
+  unit?: string;
+  values: number[];
 }
 
 interface LivePlotProps {
   title: string;
   yUnit?: string;
   series: PlotSeries[];
+  /** x of each sample, aligned with the series' newest samples; without it the CSV counts samples. */
+  x?: PlotAxis;
   minY?: number;
   maxY?: number;
   height?: number;
@@ -22,6 +35,7 @@ export function LivePlot({
   title,
   yUnit = '',
   series,
+  x,
   minY,
   maxY,
   height = 148,
@@ -150,6 +164,16 @@ export function LivePlot({
               <span>{s.label}</span>
             </div>
           ))}
+          <CsvButton
+            title={title}
+            disabled={series.every((s) => s.values.length === 0)}
+            table={() =>
+              timeSeriesTable(
+                x,
+                series.map((s) => ({ label: s.label, unit: s.unit ?? (yUnit || undefined), values: s.values })),
+              )
+            }
+          />
         </div>
       </div>
       <canvas

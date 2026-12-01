@@ -30,13 +30,15 @@ src/
 │   ├── types.ts        # PhysicsDomain taxonomy (DOMAINS) and SimulationEntry schema
 │   ├── integrators.ts  # Generic 4th-order Runge-Kutta (rk4Step) for ODE systems
 │   ├── ringBuffer.ts   # Fixed-capacity RingBuffer for 60fps oscilloscope graphs
-│   └── math.ts         # clamp, lerp, syncCanvasSize (HiDPI), thermalColor / thermalRgba
+│   ├── math.ts         # clamp, lerp, syncCanvasSize (HiDPI), thermalColor / thermalRgba
+│   └── csv.ts          # RFC 4180 CSV tables for chart export (tested in csv.test.ts)
 ├── testing/
 │   └── approx.ts       # assertClose / assertBetween / seededRandom for solver tests
 ├── components/
 │   ├── LabShell.tsx    # Standardized virtual lab layout (transport bar, viewport, telemetry, theory tabs)
-│   ├── LivePlot.tsx    # High-FPS Canvas multi-series oscilloscope
-│   ├── XYChart.tsx     # Static linear/log x-y diagnostic chart (curves, poles, scatter, reference lines)
+│   ├── LivePlot.tsx    # High-FPS Canvas multi-series oscilloscope (+ CSV export against its `x` samples)
+│   ├── XYChart.tsx     # Static linear/log x-y diagnostic chart (curves, poles, scatter, reference lines; + CSV export)
+│   ├── CsvButton.tsx   # Downloads a chart's data as <lab-id>-<chart-title>.csv (UTF-8 with BOM for Excel)
 │   ├── ParameterSlider.tsx
 │   ├── MetricCard.tsx
 │   ├── MathFormula.tsx
@@ -103,4 +105,5 @@ src/
 - **HiDPI Canvas:** Always size canvases with `syncCanvasSize(canvas)` from `src/engine/math.ts` and scale the 2D context by `dpr`.
 - **Animation Loop Safety:** Keep `requestAnimationFrame` mounted once in `useEffect` and read live sliders/flags via refs (`paramsRef`, `runningRef`, `speedRef`). Never include parameter-dependent reset callbacks in the RAF `useEffect` dependency array, or dragging sliders will overwrite user values.
 - **Numerical Stability:** Prioritize exact conservation laws and analytical clarity over visual hacks. Clamp solver parameters within safe stability bounds (e.g., LBM Mach number $Ma < 0.25$ and $\omega \le 1.94$; explicit 2D Heat CFL $\alpha\Delta t/\Delta x^2 \le 0.25$; 2D FDTD with the isotropic 9-point Laplacian: Courant $c\Delta t/\Delta x < \sqrt{3}/2$).
+- **Exportable Plots:** Every `LivePlot` passes `x`: the simulated time (or position, for a profile) of each sample, with a label and unit. Keep it in a `RingBuffer` of the same capacity, and push and clear it wherever the series are pushed and cleared, so the CSV rows line up. Give a series its own `unit` when the plot's `yUnit` doesn't apply to it (`''` for dimensionless or a label that already carries its unit). `XYChart` exports with no extra props.
 - **Throttle React State:** Run physics and Canvas drawing at 60fps inside `requestAnimationFrame`, but update React telemetry state every 3–6 frames to avoid unnecessary DOM re-renders.

@@ -75,6 +75,7 @@ export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
   const speedBufRef = useRef<RingBuffer<number>>(new RingBuffer(200));
   const vxBufRef = useRef<RingBuffer<number>>(new RingBuffer(200));
   const vtBufRef = useRef<RingBuffer<number>>(new RingBuffer(200));
+  const timeBufRef = useRef<RingBuffer<number>>(new RingBuffer(200));
 
   const [telemetry, setTelemetry] = useState({
     t: 0,
@@ -94,8 +95,10 @@ export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
     speedBufRef.current.clear();
     vxBufRef.current.clear();
     vtBufRef.current.clear();
+    timeBufRef.current.clear();
 
     const vt = Math.min(terminalVelocity(nextParams), nextParams.v0 * 2.2);
+    timeBufRef.current.push(d0.t);
     speedBufRef.current.push(nextParams.v0);
     vxBufRef.current.push(d0.vx);
     if (Number.isFinite(vt)) vtBufRef.current.push(vt);
@@ -346,7 +349,8 @@ export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
     let frame = 0;
 
     const loop = (now: number) => {
-      const rawDt = Math.min(0.032, (now - lastTime) / 1000);
+      // The first frame's timestamp can predate lastTime (set at mount): never step backwards
+      const rawDt = Math.max(0, Math.min(0.032, (now - lastTime) / 1000));
       lastTime = now;
 
       if (runningRef.current) {
@@ -364,6 +368,7 @@ export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
           if (frame % 2 === 0 || dragStateRef.current.landed) {
             const ds = dragStateRef.current;
             const spd = Math.hypot(ds.vx, ds.vy);
+            timeBufRef.current.push(ds.t);
             speedBufRef.current.push(spd);
             vxBufRef.current.push(ds.vx);
             const vt = terminalVelocity(p);
@@ -404,6 +409,7 @@ export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
     vacTrailRef.current.push({ x: vacStateRef.current.x, y: vacStateRef.current.y });
     const ds = dragStateRef.current;
     const spd = Math.hypot(ds.vx, ds.vy);
+    timeBufRef.current.push(ds.t);
     speedBufRef.current.push(spd);
     vxBufRef.current.push(ds.vx);
     setTelemetry((prev) => ({
@@ -464,6 +470,7 @@ export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
           minY={0}
           height={148}
           version={telemetry.plotVersion}
+          x={{ label: 'Flight time', unit: 's', values: timeBufRef.current.toArray() }}
           series={[
             { label: 'Speed |v(t)|', color: '#f59e0b', values: speedBufRef.current.toArray() },
             { label: 'Horizontal v_x(t)', color: '#38bdf8', values: vxBufRef.current.toArray() },

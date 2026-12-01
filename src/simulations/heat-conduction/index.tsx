@@ -75,6 +75,7 @@ export function HeatConductionLab({ meta }: { meta: SimulationEntry }) {
 
   const meanBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));
   const spreadBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));
+  const timeBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));
 
   const runningRef = useRef(running);
   runningRef.current = running;
@@ -99,8 +100,10 @@ export function HeatConductionLab({ meta }: { meta: SimulationEntry }) {
     setPreset(p);
     simRef.current.loadPreset(p);
     meanBufRef.current.clear();
+    timeBufRef.current.clear();
     spreadBufRef.current.clear();
     const tel = simRef.current.getTelemetry();
+    timeBufRef.current.push(tel.simTime);
     meanBufRef.current.push(tel.meanTemp);
     spreadBufRef.current.push(tel.thermalSpread);
     setTelemetry((prev) => ({ ...tel, plotVersion: prev.plotVersion + 1 }));
@@ -238,6 +241,7 @@ export function HeatConductionLab({ meta }: { meta: SimulationEntry }) {
 
   useEffect(() => {
     const initial = simRef.current.getTelemetry();
+    timeBufRef.current.push(initial.simTime);
     meanBufRef.current.push(initial.meanTemp);
     spreadBufRef.current.push(initial.thermalSpread);
     setTelemetry((prev) => ({ ...initial, plotVersion: prev.plotVersion + 1 }));
@@ -252,6 +256,7 @@ export function HeatConductionLab({ meta }: { meta: SimulationEntry }) {
         frame++;
         if (frame % 4 === 0) {
           const tel = simRef.current.getTelemetry();
+          timeBufRef.current.push(tel.simTime);
           meanBufRef.current.push(tel.meanTemp);
           spreadBufRef.current.push(tel.thermalSpread);
           setTelemetry((prev) => ({ ...tel, plotVersion: prev.plotVersion + 1 }));
@@ -294,6 +299,7 @@ export function HeatConductionLab({ meta }: { meta: SimulationEntry }) {
     setRunning(false);
     simRef.current.step(6);
     const tel = simRef.current.getTelemetry();
+    timeBufRef.current.push(tel.simTime);
     meanBufRef.current.push(tel.meanTemp);
     spreadBufRef.current.push(tel.thermalSpread);
     setTelemetry((prev) => ({ ...tel, plotVersion: prev.plotVersion + 1 }));
@@ -344,6 +350,7 @@ export function HeatConductionLab({ meta }: { meta: SimulationEntry }) {
           maxY={105}
           height={148}
           version={telemetry.plotVersion}
+          x={{ label: 'Time', unit: 'τ', values: timeBufRef.current.toArray() }}
           series={[
             { label: 'Mean Plate Temp', color: '#f59e0b', values: meanBufRef.current.toArray() },
             {

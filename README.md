@@ -2,6 +2,8 @@
 
 A sleek, dark-mode interactive physics laboratory built for high school and university students. Explore live numerical solvers, real-time synchronized telemetry and phase diagrams, and the mathematical theory behind each phenomenon—running 100% client-side in the browser.
 
+Every chart has a **CSV** button that downloads the data on screen (live plots against simulated time), ready for Excel, Google Sheets or Python.
+
 ## Live Simulations
 
 - **Classical Mechanics — Double Pendulum & Deterministic Chaos**

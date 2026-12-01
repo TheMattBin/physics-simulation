@@ -141,6 +141,7 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
   });
 
   const [buffers] = useState(() => ({
+    tau: new RingBuffer<number>(PLOT_CAP),
     rGR: new RingBuffer<number>(PLOT_CAP),
     rNewton: new RingBuffer<number>(PLOT_CAP),
   }));
@@ -157,8 +158,10 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
       rt.periapsisAngles = [];
       rt.lastPrecessionDeg = null;
       rt.maxHamErr = 0;
+      buffers.tau.clear();
       buffers.rGR.clear();
       buffers.rNewton.clear();
+      buffers.tau.push(p.tau);
       buffers.rGR.push(p.r);
       buffers.rNewton.push(rt.newton.r);
       setTelemetryTick((n) => n + 1);
@@ -246,6 +249,7 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
               if (rt.newtonTrail.length > 2400) rt.newtonTrail.splice(0, rt.newtonTrail.length - 2000);
             }
           }
+          buffers.tau.push(p.tau);
           buffers.rGR.push(p.r);
           buffers.rNewton.push(Math.min(25, rt.newton.r));
         }
@@ -449,6 +453,7 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
             title="Radial Coordinate r(τ): General Relativity Geodesic vs. Newtonian 1/r² Twin"
             yUnit="r_s"
             version={telemetryTick}
+            x={{ label: 'Proper time τ', unit: 'r_s/c', values: buffers.tau.toArray() }}
             series={[
               { label: 'Schwarzschild GR r(τ)', color: '#818cf8', values: buffers.rGR.toArray() },
               ...(showNewtonTwin

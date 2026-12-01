@@ -42,6 +42,7 @@ export function EntropyDiffusionLab({ meta }: { meta: SimulationEntry }) {
 
   const entropyBufRef = useRef<RingBuffer<number>>(new RingBuffer(240));
   const leftFracBufRef = useRef<RingBuffer<number>>(new RingBuffer(240));
+  const timeBufRef = useRef<RingBuffer<number>>(new RingBuffer(240));
 
   const runningRef = useRef(running);
   runningRef.current = running;
@@ -77,8 +78,10 @@ export function EntropyDiffusionLab({ meta }: { meta: SimulationEntry }) {
       setReversedNotice(false);
       entropyBufRef.current.clear();
       leftFracBufRef.current.clear();
+      timeBufRef.current.clear();
 
       const t = simRef.current.computeTelemetry();
+      timeBufRef.current.push(simRef.current.time);
       entropyBufRef.current.push(t.entropyNormalized * 100);
       leftFracBufRef.current.push(t.leftFraction * 100);
       setTelemetry((prev) => ({ ...t, plotVersion: prev.plotVersion + 1 }));
@@ -274,6 +277,7 @@ export function EntropyDiffusionLab({ meta }: { meta: SimulationEntry }) {
 
   useEffect(() => {
     const initial = simRef.current.computeTelemetry();
+    timeBufRef.current.push(simRef.current.time);
     entropyBufRef.current.push(initial.entropyNormalized * 100);
     leftFracBufRef.current.push(initial.leftFraction * 100);
     drawHistogram(initial);
@@ -284,7 +288,8 @@ export function EntropyDiffusionLab({ meta }: { meta: SimulationEntry }) {
     let frame = 0;
 
     const loop = (now: number) => {
-      const rawDt = Math.min(0.032, (now - lastTime) / 1000);
+      // The first frame's timestamp can predate lastTime (set at mount): never step backwards
+      const rawDt = Math.max(0, Math.min(0.032, (now - lastTime) / 1000));
       lastTime = now;
 
       if (runningRef.current) {
@@ -292,6 +297,7 @@ export function EntropyDiffusionLab({ meta }: { meta: SimulationEntry }) {
         frame++;
         if (frame % 4 === 0) {
           const t = simRef.current.computeTelemetry();
+          timeBufRef.current.push(simRef.current.time);
           entropyBufRef.current.push(t.entropyNormalized * 100);
           leftFracBufRef.current.push(t.leftFraction * 100);
           drawHistogram(t);
@@ -310,6 +316,7 @@ export function EntropyDiffusionLab({ meta }: { meta: SimulationEntry }) {
     setRunning(false);
     simRef.current.step(0.016 * speed);
     const t = simRef.current.computeTelemetry();
+    timeBufRef.current.push(simRef.current.time);
     entropyBufRef.current.push(t.entropyNormalized * 100);
     leftFracBufRef.current.push(t.leftFraction * 100);
     drawHistogram(t);
@@ -378,6 +385,7 @@ export function EntropyDiffusionLab({ meta }: { meta: SimulationEntry }) {
             maxY={105}
             height={145}
             version={telemetry.plotVersion}
+            x={{ label: 'Time', unit: 's', values: timeBufRef.current.toArray() }}
             series={[
               {
                 label: 'Entropy S / S_max',

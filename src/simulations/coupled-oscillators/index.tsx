@@ -131,7 +131,9 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     return {
       chain: initChain,
       chainE0: chainEnergy(chainParams(PEND_DEFAULT), initChain),
-      res: { x: 0, v: 0, phase: 0, f: RES_DEFAULT.fDrive },
+      /** Seconds since the chain was last released (the plot's time axis). */
+      chainT: 0,
+      res: { x: 0, v: 0, phase: 0, f: RES_DEFAULT.fDrive, t: 0 },
       tmd: {
         bare: { x: 0, v: 0 },
         sys: { x1: 0, v1: 0, x2: 0, v2: 0 } as TmdState,
@@ -147,10 +149,13 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
   });
   const [buffers] = useState(() => ({
     pend: Array.from({ length: 8 }, () => new RingBuffer<number>(PLOT_CAP)),
+    pendT: new RingBuffer<number>(PLOT_CAP),
     drive: new RingBuffer<number>(PLOT_CAP),
     resp: new RingBuffer<number>(PLOT_CAP),
+    resT: new RingBuffer<number>(PLOT_CAP),
     bare: new RingBuffer<number>(PLOT_CAP),
     damped: new RingBuffer<number>(PLOT_CAP),
+    tmdT: new RingBuffer<number>(PLOT_CAP),
   }));
 
   const live = useRef({ scenario, cp, modes, freqs, res, sweeping, tp, tmd, load, locked, timeLapse });
@@ -168,7 +173,9 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     (x: number[], nextCp: ChainParams = live.current.cp) => {
       rt.chain = { x: [...x], v: new Array(x.length).fill(0) };
       rt.chainE0 = chainEnergy(nextCp, rt.chain);
+      rt.chainT = 0;
       buffers.pend.forEach((b) => b.clear());
+      buffers.pendT.clear();
       setTick((n) => n + 1);
     },
     [rt, buffers],
@@ -176,9 +183,10 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
 
   const resetRes = useCallback(() => {
     const L = live.current;
-    rt.res = { x: 0, v: 0, phase: 0, f: L.sweeping ? 0.3 * L.res.f0 : L.res.fDrive };
+    rt.res = { x: 0, v: 0, phase: 0, f: L.sweeping ? 0.3 * L.res.f0 : L.res.fDrive, t: 0 };
     buffers.drive.clear();
     buffers.resp.clear();
+    buffers.resT.clear();
     setTick((n) => n + 1);
   }, [rt, buffers]);
 
@@ -210,6 +218,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     }
     buffers.bare.clear();
     buffers.damped.clear();
+    buffers.tmdT.clear();
     setTick((n) => n + 1);
   }, [rt, buffers, triggerGust]);
 
@@ -230,6 +239,8 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
         if (rt.drag < 0) rt.chain = stepChain(L.cp, rt.chain, dt, L.modes, L.freqs);
         const e = pendulumEnergies(L.cp, rt.chain);
         const tot = e.reduce((a, b) => a + b, 0) || 1;
+        if (rt.drag < 0) rt.chainT += dt;
+        buffers.pendT.push(rt.chainT);
         for (let j = 0; j < L.cp.N; j++) buffers.pend[j].push((100 * e[j]) / tot);
       } else if (L.scenario === 'resonance') {
         const r = rt.res;
@@ -246,6 +257,8 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           r.phase += w * (dt / n);
         }
         r.phase %= TWO_PI * 1e6;
+        r.t += dt;
+        buffers.resT.push(r.t);
         buffers.drive.push(Math.cos(r.phase));
         buffers.resp.push(r.x / a);
       } else {
@@ -275,6 +288,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           t.tmdEnv = Math.max(Math.abs(t.sys.x1), t.tmdEnv * decay);
           t.strokeEnv = Math.max(Math.abs(t.sys.x2 - t.sys.x1), t.strokeEnv * decay);
         }
+        buffers.tmdT.push(t.t);
         buffers.bare.push(t.bare.x * 1000);
         buffers.damped.push(t.sys.x1 * 1000);
       }
@@ -473,7 +487,9 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     if (rt.drag >= 0) {
       rt.drag = -1;
       rt.chainE0 = chainEnergy(cp, rt.chain);
+      rt.chainT = 0;
       buffers.pend.forEach((b) => b.clear());
+      buffers.pendT.clear();
       setTick((n) => n + 1);
     }
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
@@ -533,6 +549,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
       <LivePlot
         title="Share of the energy held by each pendulum: it sloshes back and forth (beats)"
         yUnit="%"
+        x={{ label: 'Time', unit: 's', values: buffers.pendT.toArray() }}
         minY={0}
         maxY={100}
         version={tick}
@@ -680,6 +697,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
         <LivePlot
           title="Drive (amber) and response (blue), both in units of the drive amplitude: watch the transient and the phase lag"
           version={tick}
+          x={{ label: 'Time', unit: 's', values: buffers.resT.toArray() }}
           series={[
             { label: 'drive', color: '#f59e0b', values: buffers.drive.toArray() },
             { label: 'response x/a', color: '#38bdf8', values: buffers.resp.toArray() },
@@ -868,6 +886,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
           title={tmd.preset === 'bridge' || tmd.preset === 'floor' ? 'Midspan bounce (mm): without the damper (rose) vs with it (green)' : 'Roof sway (mm): without the damper (rose) vs with it (green)'}
           yUnit="mm"
           version={tick}
+          x={{ label: 'Time', unit: 's', values: buffers.tmdT.toArray() }}
           series={[
             { label: 'no damper', color: '#fb7185', values: buffers.bare.toArray() },
             { label: locked ? 'damper locked' : 'with TMD', color: '#34d399', values: buffers.damped.toArray() },
