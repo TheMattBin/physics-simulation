@@ -6,6 +6,7 @@ import {
   ROLLING_BODIES,
   analyzeGyro,
   createClutchState,
+  engageClutch,
   createGyroState,
   createRollingStates,
   criticalSlipAngle,
@@ -101,6 +102,9 @@ describe('Rolling Race on an Incline', () => {
 
     const Efinal = rollingBodyEnergy(st, hoop, icy);
     assert.ok(Efinal.heat > 0.1, 'slipping hoop must dissipate thermal energy');
+    // Slipping from rest, the rotational share of K is the constant β(Rα)²/(a² + β(Rα)²), below β/(1+β)
+    assertClose(Efinal.rot / (Efinal.rot + Efinal.trans), dyn.rotEnergyFraction, { rel: 1e-12 }, 'slipping K_rot share');
+    assert.ok(dyn.rotEnergyFraction < 0.5 - 0.1, `slipping hoop spins less than a rolling one (${dyn.rotEnergyFraction})`);
     assertClose(Efinal.total, E0, { rel: 1e-11 }, 'K_trans + K_rot + U + Q_heat = E0');
   });
 
@@ -196,6 +200,15 @@ describe('Angular Momentum Conservation (Skater & Coaxial Clutch)', () => {
       assertClose(K + st.heatDissipated, pred.initialK, { rel: 1e-11 }, 'K + Q conserved at every clutch step');
     }
     assert.equal(st.locked, true, 'clutch locks within 4s');
+    assertClose(st.lockedAt! - st.engagedAt!, pred.lockDuration, { rel: 1e-12 }, 'measured lock time = I_red |Δω| / τ');
+
+    // Engaging later, mid-run, times the slip from that moment
+    let late = createClutchState(params, false);
+    for (let i = 0; i < 70; i++) late = stepClutch(late, params, 0.01);
+    late = engageClutch(late);
+    for (let i = 0; i < 400; i++) late = stepClutch(late, params, 0.01);
+    assertClose(late.engagedAt!, 0.7, { rel: 1e-12 }, 'engaged at t = 0.7 s');
+    assertClose(late.lockedAt! - late.engagedAt!, pred.lockDuration, { rel: 1e-12 }, 'lock time after a late engage');
     assertClose(st.omega1, pred.omegaFinal, { rel: 1e-12 }, 'locked omega1');
     assertClose(st.omega2, pred.omegaFinal, { rel: 1e-12 }, 'locked omega2');
     assertClose(st.heatDissipated, pred.expectedHeat, { rel: 1e-11 }, 'total clutch heat dissipated');

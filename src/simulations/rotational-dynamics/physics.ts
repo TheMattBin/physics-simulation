@@ -97,9 +97,9 @@ export interface RollingBodyDynamics {
   finishTime: number;
   /** Final translational speed at bottom (m/s) */
   finishSpeed: number;
-  /** Translational KE fraction at bottom when not slipping */
+  /** Translational share of the kinetic energy (constant through a race started from rest) */
   transEnergyFraction: number;
-  /** Rotational KE fraction at bottom when not slipping */
+  /** Rotational share of the kinetic energy: β/(1+β) rolling, β(Rα)²/(a² + β(Rα)²) slipping */
   rotEnergyFraction: number;
 }
 
@@ -197,9 +197,17 @@ export function solveRollingDynamics(spec: RollingBodySpec, params: RollingParam
     normalForce,
     finishTime,
     finishSpeed,
-    transEnergyFraction: 1 / (1 + spec.beta),
-    rotEnergyFraction: spec.beta / (1 + spec.beta),
+    // From rest v = a t and Rω = Rα t, so K_rot/K = β(Rα)² / (a² + β(Rα)²) for the whole race;
+    // rolling (Rα = a) this is β/(1+β), slipping (Rα < a) it is less
+    ...kineticShares(spec.beta, accel, alpha * R),
   };
+}
+
+function kineticShares(beta: number, a: number, rAlpha: number) {
+  const rot = beta * rAlpha * rAlpha;
+  const total = a * a + rot;
+  if (total <= 0) return { transEnergyFraction: 1 / (1 + beta), rotEnergyFraction: beta / (1 + beta) };
+  return { transEnergyFraction: (a * a) / total, rotEnergyFraction: rot / total };
 }
 
 export function createRollingStates(specs: readonly RollingBodySpec[] = ROLLING_BODIES): RollingBodyState[] {
@@ -392,6 +400,9 @@ export interface ClutchState {
   t: number;
   engaged: boolean;
   locked: boolean;
+  /** Time the clutch was engaged, and the time it locked (null until then) */
+  engagedAt: number | null;
+  lockedAt: number | null;
   omega1: number;
   omega2: number;
   phi1: number;
@@ -432,12 +443,21 @@ export function createClutchState(params: ClutchParams, engaged = false): Clutch
     t: 0,
     engaged,
     locked,
+    engagedAt: engaged ? 0 : null,
+    lockedAt: locked ? 0 : null,
     omega1: params.omega1Init,
     omega2: params.omega2Init,
     phi1: 0,
     phi2: 0,
     heatDissipated: 0,
   };
+}
+
+/** Press the clutch together at the state's current time */
+export function engageClutch(state: ClutchState): ClutchState {
+  if (state.engaged) return state;
+  const locked = Math.abs(state.omega1 - state.omega2) < 1e-12;
+  return { ...state, engaged: true, locked, engagedAt: state.t, lockedAt: locked ? state.t : null };
 }
 
 /** Exact piecewise-analytic time step for the coaxial friction clutch */
@@ -493,6 +513,7 @@ export function stepClutch(state: ClutchState, params: ClutchParams, dt: number)
     ...state,
     t: state.t + dt,
     locked: true,
+    lockedAt: state.t + timeToLock,
     omega1: wFinal,
     omega2: wFinal,
     phi1: phi1Lock + wFinal * rem,
@@ -526,7 +547,7 @@ export interface GyroParams {
   pivotLength: number;
   /** Spin angular speed omega_s along symmetry axis (rad/s) */
   spinOmega: number;
-  /** Initial tilt angle from vertical +z in degrees [12, 125] */
+  /** Initial tilt angle from vertical +z in degrees (clamped to [10, 140]; the lab's slider spans 10–130) */
   tiltDeg: number;
   /** Launch condition */
   launchMode: GyroLaunchMode;
@@ -786,7 +807,8 @@ export function stepGyro(state: GyroState, params: GyroParams, dt: number): Gyro
 
   return {
     ...state,
-    t: state.t + dt,
+    // Equals dt unless the step guard ran out; never claim time that was not integrated
+    t: state.t + elapsed,
     phi: vec[0],
     theta: vec[1],
     thetaDot: vec[2],
