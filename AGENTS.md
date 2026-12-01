@@ -8,9 +8,10 @@ This repository hosts **PhysLab**, a client-side interactive dark-mode physics l
 - `npm run dev` — Start Vite local dev server with HMR
 - `npm run build` — Run strict TypeScript check (`tsc -b`, app and tests) and production Vite build (`dist/`)
 - `npm test` — Run every solver's `physics.test.ts` with Node's built-in test runner (about 10 s; needs Node ≥ 22.6 for type stripping)
+- `npm run test:e2e` — Playwright smoke test of every registered lab against a fresh production build (about 35 s; first run needs `npx playwright install chromium`)
 - `npm run preview` — Preview production build locally
 
-Always verify `npm test` and `npm run build` pass with zero failures or TypeScript/Vite errors before committing. CI runs both on every pull request (`.github/workflows/ci.yml`) and before each deploy.
+Always verify `npm test` and `npm run build` pass with zero failures or TypeScript/Vite errors before committing, and run `npm run test:e2e` after changing a lab's UI or a shared component. CI runs `npm test` and the build on every pull request (`.github/workflows/ci.yml`) and before each deploy; the smoke test runs on pull requests.
 
 ## Tech Stack & Hosting Constraints
 
@@ -19,6 +20,7 @@ Always verify `npm test` and `npm run build` pass with zero failures or TypeScri
 - **Math:** KaTeX via `<MathFormula />` (`src/components/MathFormula.tsx`).
 - **Deployment:** Automated via `.github/workflows/deploy.yml` on pushes to `main` (tests, then build). Keep everything 100% client-side (no backend dependencies).
 - **Tests:** `node:test` run with type stripping, no test framework. Solvers import each other with explicit `.ts` extensions (`allowImportingTsExtensions`) so Node can load them directly. Test files are type-checked by `tsconfig.test.json` (with `@types/node`) and excluded from the app's `tsconfig.json`.
+- **Smoke tests:** `e2e/labs.spec.ts` (Playwright, Chromium) opens every `ready` lab in `registry.ts`. Each must render its title, draw a non-blank main canvas, survive the transport bar and every slider pushed to its max and min, render all its KaTeX, and log no `pageerror`/`console.error` and no `NaN`/`Infinity`/`undefined` text. A new lab is covered automatically once registered.
 
 ## Architecture Overview
 

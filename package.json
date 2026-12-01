@@ -10,7 +10,8 @@
     "dev": "vite",
     "build": "tsc -b tsconfig.json tsconfig.test.json && vite build",
     "test": "node --test --test-reporter=spec --experimental-strip-types --disable-warning=ExperimentalWarning \"src/**/*.test.ts\"",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "katex": "^0.16.21",
@@ -20,6 +21,7 @@
     "react-router-dom": "^7.2.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.0.9",
     "@types/katex": "^0.16.7",
     "@types/node": "^22.20.7",

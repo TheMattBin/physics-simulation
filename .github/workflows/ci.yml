@@ -32,3 +32,33 @@ jobs:
 
       - name: Type-check and build
         run: npm run build
+
+  smoke:
+    # Opens every lab in headless Chromium against the production build (see playwright.config.ts).
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Smoke-test every lab
+        run: npm run test:e2e
+
+      - name: Upload traces of failed labs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7

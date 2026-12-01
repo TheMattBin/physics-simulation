@@ -73,6 +73,7 @@ A sleek, dark-mode interactive physics laboratory built for high school and univ
 npm install
 npm run dev
 npm test        # solver tests against closed-form and measured results
+npm run test:e2e  # browser smoke test of every lab (first run: npx playwright install chromium)
 ```
 
 ## Deploying to GitHub Pages
@@ -82,7 +83,7 @@ This repository includes a ready-to-use GitHub Actions workflow at `.github/work
 1. Push this repository to GitHub (`main` branch).
 2. In your GitHub repo, open **Settings → Pages**.
 3. Under **Build and deployment → Source**, choose **GitHub Actions**.
-4. Every push to `main` runs the solver tests, then builds and publishes the site. Pull requests run the same tests and build as a check.
+4. Every push to `main` runs the solver tests, then builds and publishes the site. Pull requests run the same tests and build as a check, plus a headless-Chromium smoke test that opens every lab.
 
 ## Adding a New Simulation
 
