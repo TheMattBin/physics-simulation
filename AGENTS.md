@@ -31,7 +31,8 @@ src/
 │   ├── integrators.ts  # Generic 4th-order Runge-Kutta (rk4Step) for ODE systems
 │   ├── ringBuffer.ts   # Fixed-capacity RingBuffer for 60fps oscilloscope graphs
 │   ├── math.ts         # clamp, lerp, syncCanvasSize (HiDPI), thermalColor / thermalRgba
-│   └── csv.ts          # RFC 4180 CSV tables for chart export (tested in csv.test.ts)
+│   ├── csv.ts          # RFC 4180 CSV tables for chart export (tested in csv.test.ts)
+│   └── share.ts        # Share-link fields: num/bool/oneOf/orNone/pair/json, parsed and clamped (share.test.ts)
 ├── testing/
 │   └── approx.ts       # assertClose / assertBetween / seededRandom for solver tests
 ├── components/
@@ -39,6 +40,7 @@ src/
 │   ├── LivePlot.tsx    # High-FPS Canvas multi-series oscilloscope (+ CSV export against its `x` samples)
 │   ├── XYChart.tsx     # Static linear/log x-y diagnostic chart (curves, poles, scatter, reference lines; + CSV export)
 │   ├── CsvButton.tsx   # Downloads a chart's data as <lab-id>-<chart-title>.csv (UTF-8 with BOM for Excel)
+│   ├── share.tsx       # ShareProvider, useShared / useSharedObject / useSharedRef, LabShell's Share button
 │   ├── ParameterSlider.tsx
 │   ├── MetricCard.tsx
 │   ├── MathFormula.tsx
@@ -105,5 +107,6 @@ src/
 - **HiDPI Canvas:** Always size canvases with `syncCanvasSize(canvas)` from `src/engine/math.ts` and scale the 2D context by `dpr`.
 - **Animation Loop Safety:** Keep `requestAnimationFrame` mounted once in `useEffect` and read live sliders/flags via refs (`paramsRef`, `runningRef`, `speedRef`). Never include parameter-dependent reset callbacks in the RAF `useEffect` dependency array, or dragging sliders will overwrite user values.
 - **Numerical Stability:** Prioritize exact conservation laws and analytical clarity over visual hacks. Clamp solver parameters within safe stability bounds (e.g., LBM Mach number $Ma < 0.25$ and $\omega \le 1.94$; explicit 2D Heat CFL $\alpha\Delta t/\Delta x^2 \le 0.25$; 2D FDTD with the isotropic 9-point Laplacian: Courant $c\Delta t/\Delta x < \sqrt{3}/2$).
+- **Shareable Setups:** Declare every piece of a lab's setup (scenario, presets, slider values, toggles) with `useShared(key, default, field)` or `useSharedObject(defaults, fields, prefix?)` from `src/components/share.tsx` instead of `useState`; setup kept in a solver ref uses `useSharedRef`. Fields come from `src/engine/share.ts`, with the slider's own range (`num(min, max)`). Run state (playing, the sim clock, measured results, audio) stays in `useState`. The state then starts from the link, so **build the solver's initial state from those values**, never from `DEFAULT_PARAMS` (a `useRef(create(DEFAULT_PARAMS))` silently ignores a link); build heavy solvers once with `useState(() => …)`, not as a `useRef` argument. `e2e/share.spec.ts` checks that every slider survives a share link and that resharing gives the same link.
 - **Exportable Plots:** Every `LivePlot` passes `x`: the simulated time (or position, for a profile) of each sample, with a label and unit. Keep it in a `RingBuffer` of the same capacity, and push and clear it wherever the series are pushed and cleared, so the CSV rows line up. Give a series its own `unit` when the plot's `yUnit` doesn't apply to it (`''` for dimensionless or a label that already carries its unit). `XYChart` exports with no extra props.
 - **Throttle React State:** Run physics and Canvas drawing at 60fps inside `requestAnimationFrame`, but update React telemetry state every 3–6 frames to avoid unnecessary DOM re-renders.

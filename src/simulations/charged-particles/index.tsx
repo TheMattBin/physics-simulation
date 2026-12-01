@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LabShell } from '../../components/LabShell';
 import { LivePlot } from '../../components/LivePlot';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { RingBuffer } from '../../engine/ringBuffer';
 import { syncCanvasSize } from '../../engine/math';
@@ -209,18 +211,28 @@ function ToggleButton({ on, onClick, label }: { on: boolean; onClick: () => void
 }
 
 export function ChargedParticlesLab({ meta }: { meta: SimulationEntry }) {
-  const [params, setParams] = useState<FieldParams>(PRESETS[0].params);
-  const [presetId, setPresetId] = useState<PresetId>('cyclotron');
-  const [showTwin, setShowTwin] = useState(false);
-  const [showVectors, setShowVectors] = useState(true);
-  const [showTheory, setShowTheory] = useState(true);
+  // Each field's bounds span every scenario's slider for it (SI units, as stored)
+  const [params, setParams] = useSharedObject<FieldParams>(PRESETS[0].params, {
+    scenario: oneOf(['uniform', 'selector', 'spectrometer']),
+    speciesId: oneOf(SPECIES.map((sp) => sp.id)),
+    v0: num(0, 300e3),
+    E: num(-5e3, 40e3),
+    B: num(-0.05, 0.4),
+    B2: num(0.2, 0.6),
+  });
+  const [presetId, setPresetId] = useShared<PresetId>('preset', 'cyclotron', oneOf(PRESETS.map((pr) => pr.id)));
+  const [showTwin, setShowTwin] = useShared('twin', false, bool);
+  const [showVectors, setShowVectors] = useShared('vectors', true, bool);
+  const [showTheory, setShowTheory] = useShared('theory', true, bool);
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const paramsRef = useRef(params);
   const twinRef = useRef(showTwin);
-  const labRef = useRef<LabState>(freshLab(PRESETS[0].params, false));
+  // Built once from the starting setup (a useRef argument would rebuild it on every render)
+  const [initialLab] = useState(() => freshLab(params, showTwin));
+  const labRef = useRef<LabState>(initialLab);
   const runningRef = useRef(running);
   runningRef.current = running;
   const speedRef = useRef(speed);

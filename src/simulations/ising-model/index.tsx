@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { LabShell } from '../../components/LabShell';
 import { LivePlot } from '../../components/LivePlot';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf, type Field } from '../../engine/share';
 import { MetricCard } from '../../components/MetricCard';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { clamp, syncCanvasSize } from '../../engine/math';
@@ -27,6 +29,15 @@ import {
 
 const PLOT_CAP = 260;
 const MANUAL_FIELD_MAX = 1.2;
+
+/** Exact Onsager T_c ≈ 2.269185, so |m|_Onsager = 0.000 out of the box. */
+const DEFAULT_CFG: IsingConfig = { temperature: ONSAGER_TC, externalField: 0, coupling: 1, algorithm: 'wolff' };
+
+/** ±1 (the coupling J's sign, the paint brush's spin) in a share link. */
+const SIGN_FIELD: Field<1 | -1> = {
+  parse: (raw) => (raw === '1' ? 1 : raw === '-1' ? -1 : undefined),
+  format: (v) => String(v),
+};
 const MANUAL_TRAIL_CAP = 900;
 const AUTO_TRAIL_CAP = 2400;
 
@@ -37,24 +48,24 @@ interface HysteresisSample {
 }
 
 export function IsingModelLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<IsingScenario>('phase');
+  const [scenario, setScenario] = useShared<IsingScenario>('scenario', 'phase', oneOf(['phase', 'hysteresis', 'correlations']));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 
-  const [cfg, setCfg] = useState<IsingConfig>({
-    temperature: ONSAGER_TC, // Exact Onsager T_c ≈ 2.269185 so |m|_Onsager = 0.000 out of the box
-    externalField: 0.0,
-    coupling: 1,
-    algorithm: 'wolff',
+  const [cfg, setCfg] = useSharedObject<IsingConfig>(DEFAULT_CFG, {
+    temperature: num(0.5, 4.5),
+    externalField: num(-MANUAL_FIELD_MAX, MANUAL_FIELD_MAX),
+    coupling: SIGN_FIELD,
+    algorithm: oneOf(['metropolis', 'wolff']),
   });
 
-  const [showClusterHighlight, setShowClusterHighlight] = useState(true);
-  const [brushSpin, setBrushSpin] = useState<1 | -1>(1);
+  const [showClusterHighlight, setShowClusterHighlight] = useShared('clusters', true, bool);
+  const [brushSpin, setBrushSpin] = useShared<1 | -1>('brush', 1, SIGN_FIELD);
 
   // Hysteresis sweep controls
-  const [autoSweepField, setAutoSweepField] = useState(true);
-  const [fieldAmplitude, setFieldAmplitude] = useState(0.55);
-  const [cycleRateHz, setCycleRateHz] = useState(0.14);
+  const [autoSweepField, setAutoSweepField] = useShared('autoSweep', true, bool);
+  const [fieldAmplitude, setFieldAmplitude] = useShared('hMax', 0.55, num(0.2, 1.2));
+  const [cycleRateHz, setCycleRateHz] = useShared('sweepHz', 0.14, num(0.05, 0.4));
 
   const [telemetryTick, setTelemetryTick] = useState(0);
 
@@ -81,13 +92,7 @@ export function IsingModelLab({ meta }: { meta: SimulationEntry }) {
   // Lazy-initialized persistent runtime state (allocated once!)
   const [initialRuntime] = useState(() => {
     const lat = createIsingLattice('random', 2026);
-    const bootCfg: IsingConfig = {
-      temperature: ONSAGER_TC,
-      externalField: 0,
-      coupling: 1,
-      algorithm: 'wolff',
-    };
-    for (let i = 0; i < 24; i++) stepWolffSweep(lat, bootCfg);
+    for (let i = 0; i < 24; i++) stepWolffSweep(lat, DEFAULT_CFG);
     return {
       lattice: lat,
       sweepAccumulator: 0,
@@ -132,6 +137,16 @@ export function IsingModelLab({ meta }: { meta: SimulationEntry }) {
     rt.corrEnsembleCount = 0;
     rt.correlationProfile = computeSpinCorrelationProfile(rt.lattice, c.coupling, 32);
   }, []);
+
+  // The boot lattice is equilibrated for the default setup only; a share link's temperature,
+  // field, coupling or algorithm starts a fresh burn-in before the averages count
+  useEffect(() => {
+    const c = cfgRef.current;
+    const d = DEFAULT_CFG;
+    if (c.temperature !== d.temperature || c.externalField !== d.externalField || c.coupling !== d.coupling || c.algorithm !== d.algorithm) {
+      resetEnsembleAndBurnIn(c);
+    }
+  }, [resetEnsembleAndBurnIn]);
 
   const recordPostSweepObservables = useCallback(
     (activeCfg: IsingConfig, sc: IsingScenario) => {

@@ -3,6 +3,8 @@ import { Wind, Paintbrush, Eraser, Trash2 } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared } from '../../components/share';
+import { bool, num, oneOf, type Field } from '../../engine/share';
 import { LivePlot } from '../../components/LivePlot';
 import { RingBuffer } from '../../engine/ringBuffer';
 import { clamp, syncCanvasSize } from '../../engine/math';
@@ -80,14 +82,20 @@ function mapPressureRGB(rho: number): [number, number, number] {
   ];
 }
 
+/** A painted ('custom') obstacle is too big for a link: it is shared as the default cylinder. */
+const SHAPE_FIELD: Field<ObstaclePreset> = {
+  parse: oneOf<ObstaclePreset>(['cylinder', 'airfoil', 'teardrop', 'plate', 'car']).parse,
+  format: (shape) => (shape === 'custom' ? 'cylinder' : shape),
+};
+
 export function WindTunnelLab({ meta }: { meta: SimulationEntry }) {
-  const [preset, setPreset] = useState<ObstaclePreset>('cylinder');
-  const [angleDeg, setAngleDeg] = useState(12);
-  const [inletSpeed, setInletSpeed] = useState(0.105);
-  const [viscosity, setViscosity] = useState(0.012);
-  const [vizMode, setVizMode] = useState<VizMode>('vorticity');
-  const [showSmoke, setShowSmoke] = useState(true);
-  const [showForces, setShowForces] = useState(true);
+  const [preset, setPreset] = useShared<ObstaclePreset>('shape', 'cylinder', SHAPE_FIELD);
+  const [angleDeg, setAngleDeg] = useShared('alpha', 12, num(-25, 35));
+  const [inletSpeed, setInletSpeed] = useShared('u0', 0.105, num(0.04, 0.135));
+  const [viscosity, setViscosity] = useShared('nu', 0.012, num(0.007, 0.075));
+  const [vizMode, setVizMode] = useShared<VizMode>('view', 'vorticity', oneOf(['vorticity', 'speed', 'pressure']));
+  const [showSmoke, setShowSmoke] = useShared('smoke', true, bool);
+  const [showForces, setShowForces] = useShared('forces', true, bool);
   const [drawTool, setDrawTool] = useState<'none' | 'paint' | 'erase'>('paint');
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
@@ -95,7 +103,19 @@ export function WindTunnelLab({ meta }: { meta: SimulationEntry }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const offscreenRef = useRef<HTMLCanvasElement | null>(null);
   const imageDataRef = useRef<ImageData | null>(null);
-  const simRef = useRef<WindTunnelLBM>(new WindTunnelLBM());
+  // Built once from the starting setup (a share link's, or the defaults); a useRef argument
+  // would allocate a whole new lattice on every render.
+  const [initialSim] = useState(() => {
+    const sim = new WindTunnelLBM();
+    sim.inletSpeed = inletSpeed;
+    sim.viscosity = viscosity;
+    if (preset !== 'cylinder') {
+      sim.setPreset(preset, angleDeg);
+      sim.resetFlow();
+    }
+    return sim;
+  });
+  const simRef = useRef<WindTunnelLBM>(initialSim);
 
   const cdBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));
   const clBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));

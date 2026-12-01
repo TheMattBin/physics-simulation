@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { LabShell } from '../../components/LabShell';
 import { LivePlot } from '../../components/LivePlot';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared } from '../../components/share';
+import { bool, num, oneOf, pair } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { clamp, syncCanvasSize } from '../../engine/math';
 import { RingBuffer } from '../../engine/ringBuffer';
@@ -39,6 +41,9 @@ const ROSETTE_R0 = 10.0;
 const ROSETTE_ELL = 2.15;
 const ROSETTE_ENERGY = Math.sqrt(effectivePotential(ROSETTE_R0, ROSETTE_ELL));
 
+/** The lensed source's sky offset in a share link (Einstein radii), within the drag bounds. */
+const SOURCE_FIELD = pair('x', 'y', -1.65, 1.65);
+
 type OrbitPresetId = 'mercury-rosette' | 'isco-edge' | 'zoom-whirl' | 'plunge-capture';
 
 const ORBIT_PRESETS: {
@@ -67,23 +72,28 @@ const ORBIT_PRESETS: {
 ];
 
 export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<BHScenario>('orbit');
-  const [massId, setMassId] = useState<BlackHoleMassPreset['id']>('stellar');
+  const [scenario, setScenario] = useShared<BHScenario>('scenario', 'orbit', oneOf(['orbit', 'plunge', 'lensing']));
+  const [massId, setMassId] = useShared<BlackHoleMassPreset['id']>(
+    'mass',
+    'stellar',
+    oneOf(BH_MASS_PRESETS.map((m) => m.id)),
+  );
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 
   // 1. Orbit controls
-  const [r0, setR0] = useState(ROSETTE_R0);
-  const [ell, setEll] = useState(ROSETTE_ELL);
-  const [energy, setEnergy] = useState(ROSETTE_ENERGY);
-  const [showNewtonTwin, setShowNewtonTwin] = useState(true);
+  const [r0, setR0] = useShared('r0', ROSETTE_R0, num(2.5, 16));
+  const [ell, setEll] = useShared('ell', ROSETTE_ELL, num(1.2, 3));
+  // Raised on mount if a link puts it below the potential at r₀ (see the seeding effect)
+  const [energy, setEnergy] = useShared('E', ROSETTE_ENERGY, num(0.88, 1.5));
+  const [showNewtonTwin, setShowNewtonTwin] = useShared('newton', true, bool);
 
   // 2. Plunge controls
-  const [plungeR0, setPlungeR0] = useState(7.0);
+  const [plungeR0, setPlungeR0] = useShared('plungeR0', 7.0, num(2, 14));
 
   // 3. Lensing controls
-  const [testImpactB, setTestImpactB] = useState(2.68);
-  const [srcOffset, setSrcOffset] = useState({ x: 0.32, y: -0.18 });
+  const [testImpactB, setTestImpactB] = useShared('b', 2.68, num(-6, 6));
+  const [srcOffset, setSrcOffset] = useShared('source', { x: 0.32, y: -0.18 }, SOURCE_FIELD);
 
   const [telemetryTick, setTelemetryTick] = useState(0);
 
@@ -189,11 +199,16 @@ export function BlackHoleGeodesicsLab({ meta }: { meta: SimulationEntry }) {
     }
   }, [resetOrbit, resetPlunge]);
 
-  // Seed initial trails on mount
+  // Seed initial trails on mount, from the starting setup (a share link's, or the rosette).
+  // A link's energy can sit below the potential at r₀, where no orbit starts: raise it to the
+  // turning point, as the ℓ slider does.
   useEffect(() => {
-    resetOrbit(ROSETTE_R0, ROSETTE_ELL, ROSETTE_ENERGY);
-    resetPlunge(7.0);
-  }, [resetOrbit, resetPlunge]);
+    const c = orbitCfgRef.current;
+    const e = Math.max(c.energy, Math.sqrt(Math.max(0.01, effectivePotential(c.r0, c.ell))));
+    if (e !== c.energy) setEnergy(e);
+    resetOrbit(c.r0, c.ell, e);
+    resetPlunge(plungeR0Ref.current);
+  }, [resetOrbit, resetPlunge, setEnergy]);
 
   const advance = useCallback(
     (dtReal: number) => {

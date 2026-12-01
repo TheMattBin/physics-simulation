@@ -3,6 +3,8 @@ import { Waves } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared } from '../../components/share';
+import { num, oneOf } from '../../engine/share';
 import { clamp, syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
 import {
@@ -38,19 +40,35 @@ function waveToRGB(u: number, isGlass: boolean): [number, number, number] {
 }
 
 export function WaveInterferenceLab({ meta }: { meta: SimulationEntry }) {
-  const [preset, setPreset] = useState<WavePreset>('double-slit');
-  const [frequency, setFrequency] = useState(0.055);
-  const [slitSeparation, setSlitSeparation] = useState(24);
-  const [slitWidth, setSlitWidth] = useState(6);
-  const [phaseOffsetDeg, setPhaseOffsetDeg] = useState(0);
-  const [refractiveIndex, setRefractiveIndex] = useState(DEFAULT_GLASS_INDEX);
+  const [preset, setPreset] = useShared<WavePreset>(
+    'preset',
+    'double-slit',
+    oneOf(['double-slit', 'two-sources', 'single-slit', 'refraction']),
+  );
+  const [frequency, setFrequency] = useShared('f', 0.055, num(0.025, 0.095));
+  const [slitSeparation, setSlitSeparation] = useShared('d', 24, num(10, 44, { int: true }));
+  const [slitWidth, setSlitWidth] = useShared('a', 6, num(4, 20, { int: true }));
+  const [phaseOffsetDeg, setPhaseOffsetDeg] = useShared('phase', 0, num(0, 360));
+  const [refractiveIndex, setRefractiveIndex] = useShared('n2', DEFAULT_GLASS_INDEX, num(1, 2.4));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const offscreenRef = useRef<HTMLCanvasElement | null>(null);
   const imgDataRef = useRef<ImageData | null>(null);
-  const simRef = useRef<WaveTank2D>(new WaveTank2D());
+  // Built once from the starting setup (a share link's, or the defaults); a useRef argument
+  // would allocate a whole new tank on every render.
+  const [initialSim] = useState(() => {
+    const sim = new WaveTank2D();
+    sim.frequency = frequency;
+    sim.slitSeparation = slitSeparation;
+    sim.slitWidth = slitWidth;
+    sim.phaseOffsetDeg = phaseOffsetDeg;
+    sim.refractiveIndex = refractiveIndex;
+    sim.configure(preset);
+    return sim;
+  });
+  const simRef = useRef<WaveTank2D>(initialSim);
 
   const runningRef = useRef(running);
   runningRef.current = running;

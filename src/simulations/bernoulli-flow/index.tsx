@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf, orNone } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
@@ -38,6 +40,7 @@ import {
 type Scenario = 'meter' | 'tank' | 'viscous';
 type TankMode = 'holes' | 'siphon';
 
+const FLOW_MODEL = oneOf<FlowModel>(['ideal', 'real']);
 const METER_PARTICLES = 320;
 const DYE_MAX = 3200;
 const THREE_HOLES = [0.25, 0.55, 0.85];
@@ -211,21 +214,60 @@ function predictLevel(mode: TankMode, tp: TankParams, sp: SiphonParams, h0: numb
 }
 
 export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<Scenario>('meter');
+  const [scenario, setScenario] = useShared<Scenario>('scenario', 'meter', oneOf(['meter', 'tank', 'viscous']));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [tick, setTick] = useState(0);
 
-  const [meter, setMeter] = useState<MeterState>(METER_DEFAULT);
-  const [meterPreset, setMeterPreset] = useState<string | null>('venturi');
-  const [showPitot, setShowPitot] = useState(true);
+  const [meter, setMeter] = useSharedObject<MeterState>(
+    METER_DEFAULT,
+    {
+      kind: oneOf(['venturi', 'orifice']),
+      model: FLOW_MODEL,
+      qLs: num(1, 40),
+      d1mm: num(50, 150),
+      beta: num(0.3, 0.75),
+      p1kPa: num(0, 150),
+      rise: num(-1, 2),
+    },
+    'meter',
+  );
+  const [meterPreset, setMeterPreset] = useShared('meterPreset', 'venturi', orNone(oneOf(METER_PRESETS.map((p) => p.id))));
+  const [showPitot, setShowPitot] = useShared('pitot', true, bool);
 
-  const [tank, setTank] = useState<TankState>(TANK_DEFAULT);
-  const [tankPreset, setTankPreset] = useState<string | null>('three');
-  const [timeLapse, setTimeLapse] = useState(10);
+  const [tank, setTank] = useSharedObject<TankState>(
+    TANK_DEFAULT,
+    {
+      mode: oneOf(['holes', 'siphon']),
+      h0: num(0.3, TANK_HEIGHT),
+      DT: num(0.2, 1),
+      dmm: num(4, 30),
+      orifice: oneOf(['sharp', 'rounded', 'ideal']),
+      layout: oneOf(['one', 'three']),
+      holeZ: num(0.02, 1.1),
+      stand: num(0, 1.5),
+      zCrest: num(1.3, 12),
+      zOut: num(-2, -0.1),
+      tubeMm: num(5, 40),
+      sModel: FLOW_MODEL,
+    },
+    'tank',
+  );
+  const [tankPreset, setTankPreset] = useShared('tankPreset', 'three', orNone(oneOf(TANK_PRESETS.map((p) => p.id))));
+  const [timeLapse, setTimeLapse] = useShared('lapse', 10, num(1, 200, { int: true }));
 
-  const [visc, setVisc] = useState<ViscState>(VISC_DEFAULT);
-  const [viscPreset, setViscPreset] = useState<string | null>('rey-lam');
+  const [visc, setVisc] = useSharedObject<ViscState>(
+    VISC_DEFAULT,
+    {
+      fluid: oneOf(['water', 'air', 'blood', 'olive-oil', 'glycerin']),
+      // The log sliders' 10^0 … 10^2.5 mm and 10^−3 … 10^1 m/s
+      dmm: num(1, 10 ** 2.5),
+      V: num(0.001, 10),
+      rough: oneOf(['smooth', 'drawn', 'steel', 'galvanized', 'cast-iron', 'concrete']),
+    },
+    'visc',
+  );
+  const [viscPreset, setViscPreset] = useShared('viscPreset', 'rey-lam', orNone(oneOf(VISC_PRESETS.map((p) => p.id))));
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const runningRef = useRef(running);
@@ -257,9 +299,9 @@ export function BernoulliFlowLab({ meta }: { meta: SimulationEntry }) {
     return {
       time: 0,
       particles,
-      tankH: TANK_DEFAULT.h0,
+      tankH: tank.h0,
       tankT: 0,
-      tankHistory: [{ t: 0, h: TANK_DEFAULT.h0 }] as { t: number; h: number }[],
+      tankHistory: [{ t: 0, h: tank.h0 }] as { t: number; h: number }[],
       dye: new Float32Array(2 * DYE_MAX),
       dyeTurb: new Uint8Array(DYE_MAX),
       dyeCount: 0,

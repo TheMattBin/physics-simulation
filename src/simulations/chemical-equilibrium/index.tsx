@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { Droplets, FlaskConical, Plus, Snowflake, Flame, Thermometer } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared } from '../../components/share';
+import { bool, num, oneOf } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { clamp, syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
@@ -43,6 +45,28 @@ const PLOT_HEIGHT = 210;
 const HISTORY_DT = 0.05; // s
 const HISTORY_KEEP = 70; // s
 
+/**
+ * A system's starting state under a share link's conditions, each clamped to that system's
+ * slider: the NO₂ syringe takes V and T (0–100 °C), the Haber reactor P, T (227–627 °C) and
+ * the catalyst. With the defaults this is freshState.
+ */
+function startState(
+  id: SystemId,
+  c: { volumeMl: number; tempC: number; pressure: number; catalyst: boolean },
+): ChemState {
+  const s = freshState(id);
+  if (id === 'no2') {
+    s.V = clamp(c.volumeMl, 10, 100) / 1000;
+    s.T = clamp(c.tempC, 0, 100) + 273.15;
+  } else {
+    s.P = clamp(c.pressure, 20, 400);
+    s.T = clamp(c.tempC, 227, 627) + 273.15;
+    s.catalyst = c.catalyst;
+  }
+  syncGasLaw(SYSTEMS[id], s);
+  return s;
+}
+
 function freshState(id: SystemId): ChemState {
   const s: ChemState =
     id === 'no2'
@@ -71,18 +95,24 @@ interface Telemetry {
 }
 
 export function ChemicalEquilibriumLab({ meta }: { meta: SimulationEntry }) {
-  const [systemId, setSystemId] = useState<SystemId>('no2');
+  const [systemId, setSystemId] = useShared<SystemId>('system', 'no2', oneOf(['no2', 'haber']));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
-  const [volumeMl, setVolumeMl] = useState(50);
-  const [tempC, setTempC] = useState(25);
-  const [pressure, setPressure] = useState(200);
-  const [catalyst, setCatalyst] = useState(true);
+  // Starting conditions; startState applies the ones the chosen system has controls for
+  const [volumeMl, setVolumeMl] = useShared('V', 50, num(10, 100));
+  const [tempC, setTempC] = useShared('T', 25, num(0, 627));
+  const [pressure, setPressure] = useShared('P', 200, num(20, 400));
+  const [catalyst, setCatalyst] = useShared('catalyst', true, bool);
   const [dots, setDots] = useState(0);
 
-  const sysRef = useRef(SYSTEMS.no2);
-  const stateRef = useRef<ChemState>(freshState('no2'));
-  const spritesRef = useRef<SpriteGas>(new SpriteGas(SYSTEMS.no2, stateRef.current, PER_MOL.no2));
+  // Built once (a useRef argument would rebuild them on every render)
+  const [initial] = useState(() => {
+    const state = startState(systemId, { volumeMl, tempC, pressure, catalyst });
+    return { state, sprites: new SpriteGas(SYSTEMS[systemId], state, PER_MOL[systemId]) };
+  });
+  const sysRef = useRef(SYSTEMS[systemId]);
+  const stateRef = useRef<ChemState>(initial.state);
+  const spritesRef = useRef<SpriteGas>(initial.sprites);
   const historyRef = useRef<EqHistoryPoint[]>([]);
   const eventsRef = useRef<EqEvent[]>([]);
   const condensedRef = useRef(0);
@@ -148,6 +178,18 @@ export function ChemicalEquilibriumLab({ meta }: { meta: SimulationEntry }) {
     },
     [publish, record],
   );
+
+  // Show the starting conditions startState applied, each clamped to its system's slider
+  useEffect(() => {
+    const s = stateRef.current;
+    setTempC(Math.round(s.T - 273.15));
+    if (sysRef.current.id === 'no2') {
+      setVolumeMl(Math.round(s.V * 1000));
+    } else {
+      setPressure(s.P);
+      setCatalyst(s.catalyst);
+    }
+  }, [setTempC, setVolumeMl, setPressure, setCatalyst]);
 
   const reset = useCallback(
     (id: SystemId) => {

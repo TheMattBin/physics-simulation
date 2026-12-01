@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { LabShell } from '../../components/LabShell';
 import { LivePlot } from '../../components/LivePlot';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { num, oneOf } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { syncCanvasSize } from '../../engine/math';
 import { RingBuffer } from '../../engine/ringBuffer';
@@ -32,39 +34,54 @@ const PLOT_CAP = 260;
 const RLC_SIM_PER_REAL_S = 0.004; // 4 ms per real second (1 full cycle/sec at 250 Hz!)
 
 export function FaradayRlcLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<FaradayScenario>('drop');
+  const [scenario, setScenario] = useShared<FaradayScenario>('scenario', 'drop', oneOf(['drop', 'generator', 'rlc']));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 
   // 1. Falling magnet & Lenz braking controls
-  const [dropCfg, setDropCfg] = useState<MagnetDropConfig>({
-    dipoleMomentAm2: 6.0,
-    magnetMassKg: 0.045,
-    coilTurns: 300,
-    coilRadiusM: 0.03,
-    coilResistanceOhm: 0.35,
-    releaseHeightM: 0.14,
-    circuitState: 'closed',
-  });
+  const [dropCfg, setDropCfg] = useSharedObject<MagnetDropConfig>(
+    {
+      dipoleMomentAm2: 6.0,
+      magnetMassKg: 0.045,
+      coilTurns: 300,
+      coilRadiusM: 0.03,
+      coilResistanceOhm: 0.35,
+      releaseHeightM: 0.14,
+      circuitState: 'closed',
+    },
+    {
+      dipoleMomentAm2: num(1, 9),
+      coilTurns: num(80, 500, { int: true }),
+      coilResistanceOhm: num(0, 3),
+      circuitState: oneOf(['closed', 'open']),
+    },
+    'drop',
+  );
 
   // 2. Rotating AC / DC generator controls
-  const [genCfg, setGenCfg] = useState<GeneratorConfig>({
-    fieldTesla: 0.45,
-    turns: 120,
-    coilAreaM2: 0.008,
-    rpm: 60,
-    loadResistanceOhm: 12,
-    outputMode: 'ac-slip',
-  });
+  const [genCfg, setGenCfg] = useSharedObject<GeneratorConfig>(
+    { fieldTesla: 0.45, turns: 120, coilAreaM2: 0.008, rpm: 60, loadResistanceOhm: 12, outputMode: 'ac-slip' },
+    {
+      fieldTesla: num(0.1, 1.2),
+      turns: num(40, 300, { int: true }),
+      rpm: num(15, 180),
+      loadResistanceOhm: num(2, 50),
+      outputMode: oneOf(['ac-slip', 'dc-commutator']),
+    },
+    'gen',
+  );
 
   // 3. Driven series RLC circuit controls
-  const [rlcCfg, setRlcCfg] = useState<RlcConfig>({
-    sourcePeakV: 10.0,
-    frequencyHz: 251.6,
-    resistanceOhm: 20.0,
-    inductanceMh: 40.0,
-    capacitanceUf: 10.0,
-  });
+  const [rlcCfg, setRlcCfg] = useSharedObject<RlcConfig>(
+    { sourcePeakV: 10.0, frequencyHz: 251.6, resistanceOhm: 20.0, inductanceMh: 40.0, capacitanceUf: 10.0 },
+    {
+      frequencyHz: num(50, 1000),
+      resistanceOhm: num(4, 160),
+      inductanceMh: num(10, 120),
+      capacitanceUf: num(2, 35),
+    },
+    'rlc',
+  );
 
   const [telemetryTick, setTelemetryTick] = useState(0);
 

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { Plus, Trash2 } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf, orNone } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
@@ -108,15 +110,28 @@ function readTelemetry(g: ReactionGas, version: number): Telemetry {
 }
 
 export function ReactionKineticsLab({ meta }: { meta: SimulationEntry }) {
-  const [presetId, setPresetId] = useState<PresetId | null>('second');
-  const [params, setParams] = useState<KineticsParams>(SECOND);
+  const [presetId, setPresetId] = useShared<PresetId | null>('preset', 'second', orNone(oneOf(PRESETS.map((pr) => pr.id))));
+  const [params, setParams] = useSharedObject<KineticsParams>(SECOND, {
+    nA: num(20, 200, { int: true }),
+    nB: num(20, 300, { int: true }),
+    temperature: num(300, 1500),
+    activationEnergy: num(0, 40),
+    enthalpy: num(-40, 20),
+    stericFactor: num(0.05, 1),
+    catalyst: bool,
+    catalystDrop: num(2, 20),
+    thermal: oneOf(['isothermal', 'adiabatic']),
+    reversible: bool,
+  });
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
-  const [concMode, setConcMode] = useState<ConcMode>('conc');
+  const [concMode, setConcMode] = useShared<ConcMode>('plot', 'conc', oneOf(['conc', 'ln', 'inv']));
   const [points, setPoints] = useState<ArrheniusPoint[]>([]);
 
   const seedRef = useRef(1);
-  const gasRef = useRef<ReactionGas>(new ReactionGas(SECOND, seedRef.current));
+  // Built once from the starting setup (a useRef argument would build a new gas on every render)
+  const [initialGas] = useState(() => new ReactionGas(params, seedRef.current));
+  const gasRef = useRef<ReactionGas>(initialGas);
   const [telemetry, setTelemetry] = useState<Telemetry>(() => readTelemetry(gasRef.current, 0));
 
   const reactorRef = useRef<HTMLCanvasElement | null>(null);

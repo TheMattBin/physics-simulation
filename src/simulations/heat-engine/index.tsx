@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LabShell } from '../../components/LabShell';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { MetricCard } from '../../components/MetricCard';
+import { useSharedObject } from '../../components/share';
+import { num, oneOf } from '../../engine/share';
 import { syncCanvasSize, thermalColor, thermalRgba } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
 import {
@@ -34,13 +36,17 @@ function createGasDots(n: number): GasDot[] {
 }
 
 export function HeatEngineLab({ meta }: { meta: SimulationEntry }) {
-  const [params, setParams] = useState<EngineParams>({
-    cycle: 'carnot',
-    tHot: 850,
-    tCold: 300,
-    compressionRatio: 4.5,
-    gamma: 1.4,
-  });
+  const [params, setParams] = useSharedObject<EngineParams>(
+    { cycle: 'carnot', tHot: 850, tCold: 300, compressionRatio: 4.5, gamma: 1.4 },
+    {
+      cycle: oneOf(['carnot', 'otto']),
+      tHot: num(550, 1400),
+      tCold: num(220, 500),
+      compressionRatio: num(2.5, 9),
+      // Monatomic, diatomic or polyatomic gas (the γ buttons)
+      gamma: num(1.3, 1.67),
+    },
+  );
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 

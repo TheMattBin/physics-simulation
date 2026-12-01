@@ -3,6 +3,8 @@ import { DoorOpen, DoorClosed, Rewind, Flame, Snowflake } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared } from '../../components/share';
+import { num, oneOf } from '../../engine/share';
 import { LivePlot } from '../../components/LivePlot';
 import { RingBuffer } from '../../engine/ringBuffer';
 import { syncCanvasSize, thermalColor } from '../../engine/math';
@@ -17,10 +19,14 @@ const WORLD_W = 760;
 const WORLD_H = 420;
 
 export function EntropyDiffusionLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<EntropyScenario>('free-expansion');
-  const [particleCount, setParticleCount] = useState(280);
-  const [temperature, setTemperature] = useState(1.0);
-  const [colorMode, setColorMode] = useState<'speed' | 'species'>('speed');
+  const [scenario, setScenario] = useShared<EntropyScenario>(
+    'scenario',
+    'free-expansion',
+    oneOf(['free-expansion', 'thermal-mixing', 'species-mixing']),
+  );
+  const [particleCount, setParticleCount] = useShared('n', 280, num(60, 480, { int: true }));
+  const [temperature, setTemperature] = useShared('temp', 1.0, num(0.3, 2.4));
+  const [colorMode, setColorMode] = useShared<'speed' | 'species'>('color', 'speed', oneOf(['speed', 'species']));
   const [partitionClosed, setPartitionClosed] = useState(true);
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
@@ -29,16 +35,20 @@ export function EntropyDiffusionLab({ meta }: { meta: SimulationEntry }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const histCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const simRef = useRef<GasChamberSimulation>(
-    new GasChamberSimulation({
-      count: 280,
-      width: WORLD_W,
-      height: WORLD_H,
-      radius: 4.5,
-      temperature: 1.0,
-      scenario: 'free-expansion',
-    }),
+  // Built once from the starting setup (a share link's, or the defaults); a useRef argument
+  // would build a whole new gas on every render.
+  const [initialSim] = useState(
+    () =>
+      new GasChamberSimulation({
+        count: particleCount,
+        width: WORLD_W,
+        height: WORLD_H,
+        radius: 4.5,
+        temperature,
+        scenario,
+      }),
   );
+  const simRef = useRef<GasChamberSimulation>(initialSim);
 
   const entropyBufRef = useRef<RingBuffer<number>>(new RingBuffer(240));
   const leftFracBufRef = useRef<RingBuffer<number>>(new RingBuffer(240));

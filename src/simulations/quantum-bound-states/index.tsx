@@ -3,6 +3,8 @@ import { Crosshair, Zap } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { LivePlot } from '../../components/LivePlot';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject, useSharedRef } from '../../components/share';
+import { bool, json, num, oneOf } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { RingBuffer } from '../../engine/ringBuffer';
 import { syncCanvasSize } from '../../engine/math';
@@ -44,6 +46,33 @@ const PRESETS: { id: PresetId; label: string; params: WellParams; spec: StateSpe
 const SIM_FS_PER_SECOND = 2;
 const STEP_FS = 0.05;
 const MEASURE_SIGMA = 0.04; // nm, width of the packet left by a position measurement
+
+const finiteIn = (v: unknown, lo: number, hi: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined;
+
+/** The prepared state in a share link, checked field by field (levels: 1 … MAX_LEVEL_BUTTONS). */
+const STATE_FIELD = json<StateSpec>((v) => {
+  if (typeof v !== 'object' || v === null) return undefined;
+  const o = v as Record<string, unknown>;
+  if (o.type === 'revival') return { type: 'revival' };
+  if (o.type === 'coherent') {
+    const xd = finiteIn(o.xd, 0, 1.5);
+    return xd === undefined ? undefined : { type: 'coherent', xd };
+  }
+  if (o.type === 'packet') {
+    const x0 = finiteIn(o.x0, -5, 5);
+    const sigma = finiteIn(o.sigma, 0.01, 2);
+    const k0 = finiteIn(o.k0, -200, 200);
+    return x0 === undefined || sigma === undefined || k0 === undefined ? undefined : { type: 'packet', x0, sigma, k0 };
+  }
+  if (o.type === 'levels' && Array.isArray(o.levels)) {
+    const levels = [...new Set(o.levels)]
+      .filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= MAX_LEVEL_BUTTONS)
+      .sort((a, b) => a - b);
+    return levels.length > 0 ? { type: 'levels', levels } : undefined;
+  }
+  return undefined;
+});
 const PLOT_CAPACITY = 300;
 const MAX_LEVEL_BUTTONS = 8;
 
@@ -192,16 +221,36 @@ function ToggleButton({ on, onClick, label }: { on: boolean; onClick: () => void
 }
 
 export function QuantumBoundStatesLab({ meta }: { meta: SimulationEntry }) {
-  const [presetId, setPresetId] = useState<PresetId>('box');
-  const [params, setParams] = useState<WellParams>(PRESETS[0].params);
-  const [phaseColors, setPhaseColors] = useState(true);
-  const [showReIm, setShowReIm] = useState(false);
+  const [presetId, setPresetId] = useShared<PresetId>('preset', 'box', oneOf(PRESETS.map((pr) => pr.id)));
+  // Each field's bounds span every potential's slider for it
+  const [params, setParams] = useSharedObject<WellParams>(PRESETS[0].params, {
+    kind: oneOf(['box', 'harmonic', 'finite', 'double']),
+    L: num(0.3, 3),
+    V0: num(0.5, 10),
+    hw: num(0.2, 2),
+    barrier: num(0.03, 0.5),
+  });
+  const [phaseColors, setPhaseColors] = useShared('phase', true, bool);
+  const [showReIm, setShowReIm] = useShared('reim', false, bool);
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [stateVersion, setStateVersion] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const labRef = useRef<BLab>(freshLab(PRESETS[0].params, PRESETS[0].spec));
+  // The prepared state lives in the lab ref, not React state
+  const initialSpec = useSharedRef<StateSpec>('state', PRESETS[0].spec, STATE_FIELD, () => labRef.current.spec);
+  // Built once from the starting setup (a useRef argument would rebuild it on every render).
+  // A shallow finite well binds fewer levels than a link may ask for: keep the bound ones.
+  const [initialLab] = useState((): BLab => {
+    const basis = buildBasis(params);
+    let spec: StateSpec = initialSpec;
+    if (spec.type === 'levels') {
+      const levels = spec.levels.filter((n) => n <= basis.boundCount);
+      spec = { type: 'levels', levels: levels.length > 0 ? levels : [1] };
+    }
+    return makeLab(params, basis, prepareState(basis, spec, params), spec);
+  });
+  const labRef = useRef<BLab>(initialLab);
   const runningRef = useRef(running);
   runningRef.current = running;
   const speedRef = useRef(speed);

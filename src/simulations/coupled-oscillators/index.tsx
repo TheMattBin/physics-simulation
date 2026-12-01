@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { LabShell } from '../../components/LabShell';
 import { LivePlot } from '../../components/LivePlot';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { clamp, syncCanvasSize } from '../../engine/math';
 import { RingBuffer } from '../../engine/ringBuffer';
@@ -85,6 +87,13 @@ const TMD_PRESETS: { id: string; label: string }[] = [
   { id: 'mistuned', label: 'Mistuned Damper' },
 ];
 
+/** Pendulum 1 pulled aside by ~4.3° (6 cm for L = 0.8 m), all others at rest. */
+function pullFirst(N: number, L: number): number[] {
+  const x = new Array(N).fill(0);
+  x[0] = (0.06 * L) / 0.8;
+  return x;
+}
+
 function chainParams(s: PendState): ChainParams {
   return { N: s.N, wp: Math.sqrt(G / s.L), kappa: s.kappa, gamma: s.gamma };
 }
@@ -94,18 +103,41 @@ function tmdParams(u: TmdUi): TmdParams {
 }
 
 export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<Scenario>('pendulums');
+  const [scenario, setScenario] = useShared<Scenario>('scenario', 'pendulums', oneOf(['pendulums', 'resonance', 'tmd']));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [tick, setTick] = useState(0);
 
-  const [pend, setPend] = useState<PendState>(PEND_DEFAULT);
-  const [res, setRes] = useState<ResState>(RES_DEFAULT);
-  const [sweeping, setSweeping] = useState(false);
-  const [tmd, setTmd] = useState<TmdUi>(tmdPreset('building'));
-  const [load, setLoad] = useState<TmdLoad>('harmonic');
-  const [locked, setLocked] = useState(false);
-  const [timeLapse, setTimeLapse] = useState(4);
+  const [pend, setPend] = useSharedObject<PendState>(
+    PEND_DEFAULT,
+    { N: num(2, 8, { int: true }), L: num(0.2, 2), kappa: num(0.05, 12), gamma: num(0, 0.3) },
+    'pend',
+  );
+  const [res, setRes] = useSharedObject<ResState>(
+    RES_DEFAULT,
+    // ζ's slider is logarithmic (10^−2.5 … 10^0.5); the drive's reaches 3 f₀
+    { f0: num(0.3, 2.5), zeta: num(10 ** -2.5, 10 ** 0.5), fDrive: num(0.05, 7.5), aCm: num(0.2, 3) },
+    'res',
+  );
+  const [sweeping, setSweeping] = useShared('chirp', false, bool);
+  const [tmd, setTmd] = useSharedObject<TmdUi>(
+    tmdPreset('building'),
+    {
+      preset: oneOf(TMD_PRESETS.map((pr) => pr.id)),
+      // Set by the presets (no sliders)
+      fs: num(0.1, 3),
+      xstMm: num(0.1, 5),
+      zetaS: num(0.002, 0.05),
+      mu: num(0.0025, 0.1),
+      fRatio: num(0.8, 1.2),
+      zetaD: num(0.001, 0.3),
+      driveRatio: num(0.6, 1.4),
+    },
+    'tmd',
+  );
+  const [load, setLoad] = useShared<TmdLoad>('load', 'harmonic', oneOf(['harmonic', 'sweep', 'gust']));
+  const [locked, setLocked] = useShared('locked', false, bool);
+  const [timeLapse, setTimeLapse] = useShared('lapse', 4, num(1, 10, { int: true }));
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const runningRef = useRef(running);
@@ -126,14 +158,16 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
     ];
   }, [res.zeta]);
 
+  // From the starting setup (a share link's, or the defaults), as the controls' resets build it:
+  // pendulum 1 pulled aside, and a chirp starting at 0.3 f₀
   const [rt] = useState(() => {
-    const initChain: ChainState = { x: [0.06, 0], v: [0, 0] };
+    const initChain: ChainState = { x: pullFirst(pend.N, pend.L), v: new Array(pend.N).fill(0) };
     return {
       chain: initChain,
-      chainE0: chainEnergy(chainParams(PEND_DEFAULT), initChain),
+      chainE0: chainEnergy(chainParams(pend), initChain),
       /** Seconds since the chain was last released (the plot's time axis). */
       chainT: 0,
-      res: { x: 0, v: 0, phase: 0, f: RES_DEFAULT.fDrive, t: 0 },
+      res: { x: 0, v: 0, phase: 0, f: sweeping ? 0.3 * res.f0 : res.fDrive, t: 0 },
       tmd: {
         bare: { x: 0, v: 0 },
         sys: { x1: 0, v1: 0, x2: 0, v2: 0 } as TmdState,
@@ -162,12 +196,7 @@ export function CoupledOscillatorsLab({ meta }: { meta: SimulationEntry }) {
   live.current = { scenario, cp, modes, freqs, res, sweeping, tp, tmd, load, locked, timeLapse };
 
   // ---------------- Resets ----------------
-  /** Pendulum 1 pulled aside by ~4.3° (6 cm for L = 0.8 m), all others at rest. */
-  const pullFirst = (N: number, L: number) => {
-    const x = new Array(N).fill(0);
-    x[0] = (0.06 * L) / 0.8;
-    return x;
-  };
+
 
   const resetChain = useCallback(
     (x: number[], nextCp: ChainParams = live.current.cp) => {

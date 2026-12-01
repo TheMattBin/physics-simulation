@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LabShell } from '../../components/LabShell';
 import { LivePlot } from '../../components/LivePlot';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared } from '../../components/share';
+import { bool, num, oneOf } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { syncCanvasSize } from '../../engine/math';
 import { RingBuffer } from '../../engine/ringBuffer';
@@ -284,26 +286,30 @@ function buildThreeBody(preset: ThreeBodyPresetId, muOverride?: number): ThreeBo
 // ---------------------------------------------------------------------------
 
 export function OrbitalMechanicsLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<OrbitScenario>('kepler');
+  const [scenario, setScenario] = useShared<OrbitScenario>('scenario', 'kepler', oneOf(['kepler', 'transfer', 'three-body']));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 
   // 1. Kepler controls
   // Default: Mercury's real orbit (perihelion 0.3075 AU, e = 0.2056)
-  const [launchR, setLaunchR] = useState(0.3075);
-  const [speedRatio, setSpeedRatio] = useState(Math.sqrt(1.2056));
-  const [showSectors, setShowSectors] = useState(true);
-  const [showVectors, setShowVectors] = useState(true);
+  const [launchR, setLaunchR] = useShared('r0', 0.3075, num(0.3, 3));
+  const [speedRatio, setSpeedRatio] = useShared('k', Math.sqrt(1.2056), num(0.3, 1.6));
+  const [showSectors, setShowSectors] = useShared('sectors', true, bool);
+  const [showVectors, setShowVectors] = useShared('vectors', true, bool);
 
   // 2. Transfer controls
-  const [targetId, setTargetId] = useState<PlanetInfo['id']>('mars');
-  const [autoLaunch, setAutoLaunch] = useState(true);
+  const [targetId, setTargetId] = useShared<PlanetInfo['id']>('target', 'mars', oneOf(TRANSFER_TARGETS));
+  const [autoLaunch, setAutoLaunch] = useShared('autoLaunch', true, bool);
 
   // 3. Three-body controls
-  const [preset, setPreset] = useState<ThreeBodyPresetId>('trojans');
-  const [logMu, setLogMu] = useState(Math.log10(9.537e-4));
-  const [frame, setFrame] = useState<'rotating' | 'inertial'>('rotating');
-  const [showForbidden, setShowForbidden] = useState(true);
+  const [preset, setPreset] = useShared<ThreeBodyPresetId>(
+    'preset',
+    'trojans',
+    oneOf(['trojans', 'routh', 'horseshoe', 'l1-saddle', 'flyby']),
+  );
+  const [logMu, setLogMu] = useShared('logMu', Math.log10(9.537e-4), num(-4, -1));
+  const [frame, setFrame] = useShared<'rotating' | 'inertial'>('frame', 'rotating', oneOf(['rotating', 'inertial']));
+  const [showForbidden, setShowForbidden] = useShared('forbidden', true, bool);
 
   const [telemetryTick, setTelemetryTick] = useState(0);
 
@@ -317,10 +323,11 @@ export function OrbitalMechanicsLab({ meta }: { meta: SimulationEntry }) {
   const flagsRef = useRef({ showSectors, showVectors, autoLaunch, frame, showForbidden });
   flagsRef.current = { showSectors, showVectors, autoLaunch, frame, showForbidden };
 
+  // From the starting setup (a share link's, or the defaults), built as Reset builds them
   const [initialRuntime] = useState(() => ({
-    kepler: buildKepler(0.3075, Math.sqrt(1.2056)),
-    transfer: buildTransfer('mars'),
-    threeBody: buildThreeBody('trojans'),
+    kepler: buildKepler(launchR, speedRatio),
+    transfer: buildTransfer(targetId),
+    threeBody: buildThreeBody(preset, preset === 'flyby' ? undefined : Math.pow(10, logMu)),
   }));
   const runtimeRef = useRef(initialRuntime);
 
