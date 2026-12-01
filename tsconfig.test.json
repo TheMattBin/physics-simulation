@@ -1,9 +1,10 @@
 {
-  // Type-checks the Node solver tests (npm test runs them with type stripping, which does not check types).
+  // Type-checks the Node solver tests (npm test runs them with type stripping, which does not check types)
+  // and the Playwright smoke tests in e2e/ (npm run test:e2e).
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["src/**/*.test.ts", "src/testing"],
+  "include": ["src/**/*.test.ts", "src/testing", "e2e", "playwright.config.ts"],
   "exclude": []
 }
