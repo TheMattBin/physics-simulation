@@ -768,7 +768,7 @@ export function drawBlackbody(ctx: CanvasRenderingContext2D, w: number, h: numbe
     ly0 += 16;
   }
   for (const p of v.pinned) {
-    label(ctx, `pinned ${p.T.toFixed(0)} K`, R - 162, ly0 + 6, p.css, 'left', `10.5px ${FONT_SANS}`);
+    label(ctx, `pinned ${p.T >= 100 ? p.T.toFixed(0) : p.T.toPrecision(3)} K`, R - 162, ly0 + 6, p.css, 'left', `10.5px ${FONT_SANS}`);
     ly0 += 16;
   }
   if (v.showRJ) {

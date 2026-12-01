@@ -2378,7 +2378,7 @@ export const SIMULATIONS: SimulationEntry[] = [
           prompt:
             'Step through the sources from the cosmic background to Rigel with Rayleigh–Jeans on. Note λ_max, the visible share and the total power. Pin the Sun and the light bulb to compare them, then look at the energy-per-mode chart.',
           takeaway:
-            'The Sun (5772 K) peaks at 502 nm and puts 44 % of its power into visible light. A 2700 K filament peaks at 1.07 µm and only 7 % is visible, which is why incandescent bulbs waste so much energy. Skin at 307 K peaks at 9.4 µm, the band thermal cameras use, and the cosmic background peaks at 1.06 mm, in microwaves. The classical curve agrees at long wavelengths but is 28.9 times too high at the peak and infinite in total. Planck’s packets freeze out the high-frequency modes: a mode with hf = 10 kT holds only 0.045 % of kT.',
+            'The Sun (5772 K) peaks at 502 nm and puts 44 % of its power into visible light. A 2700 K filament peaks at 1.07 µm and only 7 % is visible, which is why incandescent bulbs waste so much energy. Skin at 307 K peaks at 9.4 µm, the band thermal cameras use, and the cosmic background peaks at 1.06 mm, in microwaves. The classical curve agrees at long wavelengths but is 28.7 times too high at the peak and infinite in total. Planck’s packets freeze out the high-frequency modes: a mode with hf = 10 kT holds only 0.045 % of kT.',
         },
       ],
     },
