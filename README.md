@@ -20,6 +20,8 @@ A sleek, dark-mode interactive physics laboratory built for high school and univ
   Simultaneous vacuum vs. quadratic-drag RK4 solver with headwind/tailwind control, optimal-angle sweep curves, live velocity/drag vectors, and speed decay toward terminal velocity.
 - **Classical Mechanics — Newton's Laws: Forces, Friction & Free-Body Diagrams**
   Block on a ramp, push on a table, ramp with a hanging mass, and an Atwood machine, all solved with event-driven exact kinematics. Includes live free-body diagrams with optional gravity components, a ΣF = ma ledger, an automatic push ramp that shows the static-to-kinetic friction drop, nudges for Newton's 1st law, and Newton's 3rd-law force pairs.
+- **Classical Mechanics — Rotational Dynamics: Rolling Races, Angular Momentum & Gyroscopes**
+  A block, solid sphere, cylinder, hollow sphere and hoop race down a ramp with exact rolling-or-slipping kinematics (t ∝ √(1 + I/mR²), the grip each needs, slip heat), a spinning platform where pulling in weights trades inertia for spin and the arms' work equals ΔK, a coaxial clutch that shares angular momentum and turns ½ I_red Δω² into heat, and a 3D heavy gyroscope (RK4 on the Euler-angle equations) whose precession and cusp, loop and wave nutation match the exact cubic turning points, period and mean precession, with a live effective potential.
 - **Thermodynamics — 2D Heat Equation & Thermal Diffusion**
   Interactive finite-volume 2D PDE sandbox supporting Copper, Steel, Glass, and adiabatic insulators; paint 100°C heat sources, 0°C sinks, and baffles while inspecting live Fourier heat flux vectors (`q = −k∇T`) and hover temperature probes.
 - **Waves & Optics — Wave Interference & Double-Slit Optics**

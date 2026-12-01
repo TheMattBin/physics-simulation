@@ -2231,6 +2231,84 @@ export const SIMULATIONS: SimulationEntry[] = [
       ],
     },
   },
+  {
+    id: 'rotational-dynamics',
+    title: 'Rotational Dynamics: Rolling Races, Angular Momentum & Gyroscopes',
+    subtitle:
+      'Race spheres, cylinders and hoops down a ramp, spin faster by pulling in your arms, lock two flywheels together with a clutch, and watch a gyroscope precess and nutate instead of falling over.',
+    domain: 'classical',
+    level: 'HS / University',
+    status: 'ready',
+    phase: 'Phase 17',
+    tags: ['Moment of Inertia', 'Rolling & Slipping', 'Angular Momentum', 'Gyroscope'],
+    equationPreview: 'a = \\frac{g\\sin\\theta}{1 + I/mR^2}, \\qquad \\Omega \\approx \\frac{mgl}{I_3\\,\\omega_s}',
+    summary:
+      'Race five shapes down an adjustable ramp and find the grip each needs to roll, pull weights in on a spinning platform to trade inertia for spin, drop one flywheel onto another to see angular momentum shared and energy lost, then launch a 3D gyroscope and compare its precession and nutation with the exact theory.',
+    component: lab(() => import('./rotational-dynamics'), 'RotationalDynamicsLab'),
+    theory: {
+      overview:
+        'For turning motion, the moment of inertia I plays the part that mass plays for straight-line motion: a torque gives an angular acceleration τ = Iα, a spinning body carries angular momentum L = Iω and kinetic energy ½Iω². Unlike mass, I depends on where the mass sits: the same mass far from the axis is much harder to spin up. That decides which shape wins a race down a ramp, because part of the falling energy has to go into spinning. With no torque from outside, L cannot change, so a spinning skater who pulls in their arms must spin faster, and two flywheels clutched together share their angular momentum even though friction turns some of their energy into heat. A torque changes the direction of L as well as its size: on a spinning gyroscope, gravity’s torque is sideways, so instead of falling over the axis swings around the vertical (precession), wobbling as it goes (nutation).',
+      equations: [
+        {
+          label: 'Rolling Down a Ramp',
+          latex:
+            '\\begin{gathered} a = \\frac{g\\sin\\theta}{1 + \\beta}, \\qquad \\beta = \\frac{I}{mR^2}, \\qquad t = \\sqrt{\\frac{2L(1 + \\beta)}{g\\sin\\theta}} \\\\ \\text{rolls if } \\mu_s \\ge \\frac{\\beta}{1 + \\beta}\\tan\\theta, \\quad \\text{otherwise } a = g(\\sin\\theta - \\mu_k\\cos\\theta) \\end{gathered}',
+          explanation:
+            'A rolling body’s contact point is momentarily at rest (v = Rω), so friction must spin it up and part of mg sin θ is used doing so. Only the shape factor β matters, not the mass or the size. A body with too little grip skids: it then accelerates at the sliding rate, whatever its shape, and friction turns μk N (v − Rω) of power into heat.',
+        },
+        {
+          label: 'Conservation of Angular Momentum',
+          latex:
+            '\\begin{gathered} L = I\\omega = (I_0 + 2mr^2)\\,\\omega = \\text{constant} \\\\ K = \\frac{L^2}{2I}, \\qquad W_{\\text{arms}} = \\int_r^{r_0} 2m\\omega^2 r\\,dr = \\Delta K \\end{gathered}',
+          explanation:
+            'With no torque from outside, pulling the weights in lowers I, so ω must rise. Kinetic energy is not conserved: the arms pull inward against the weights’ tendency to fly outward, and the work they do becomes extra rotational energy. Letting the weights out gives it back.',
+        },
+        {
+          label: 'Clutch: a Rotational Inelastic Collision',
+          latex:
+            '\\begin{gathered} \\omega_f = \\frac{I_1\\omega_1 + I_2\\omega_2}{I_1 + I_2} \\\\ Q = \\tfrac12 I_{\\text{red}}(\\omega_1 - \\omega_2)^2, \\quad I_{\\text{red}} = \\frac{I_1 I_2}{I_1 + I_2}, \\quad t_{\\text{lock}} = \\frac{I_{\\text{red}}\\,|\\omega_1 - \\omega_2|}{\\tau} \\end{gathered}',
+          explanation:
+            'The friction torques on the two disks are equal and opposite, so the total L is unchanged, exactly as momentum is in a perfectly inelastic collision. The energy turned into heat depends only on the inertias and the speed difference. A stronger clutch only makes the slipping end sooner.',
+        },
+        {
+          label: 'The Heavy Gyroscope',
+          latex:
+            '\\begin{gathered} \\frac{d\\vec L}{dt} = \\vec r_{\\text{cm}} \\times m\\vec g, \\qquad I_1\\cos\\theta\\,\\Omega^2 - L_3\\,\\Omega + mgl = 0 \\\\ \\Omega \\approx \\frac{mgl}{I_3\\,\\omega_s}, \\qquad T_{\\text{nut}} \\approx \\frac{2\\pi I_1}{I_3\\,\\omega_s} \\end{gathered}',
+          explanation:
+            'Gravity’s torque is horizontal and at right angles to L, so it turns L around the vertical instead of tipping it over. The exact steady precession rate Ω is the slow root of the quadratic; it exists only if the spin is fast enough (L₃² ≥ 4I₁mgl cos θ). Any other launch nutates between two tilts, the roots of a cubic in cos θ, which the lab solves exactly. Faster spin means slower precession and smaller, quicker nutation.',
+        },
+      ],
+      assumptions: [
+        'Rolling race: rigid bodies with point contact, no rolling resistance and no air drag. Coulomb friction: static friction up to μs N, kinetic friction μk N while slipping. The block is frictionless (β = 0) as the reference with no rotation. Each body’s acceleration is constant, so the race uses exact constant-acceleration formulas and the finish line is hit exactly; energy, including the heat from slipping, balances to about 10⁻¹¹. A body that slips at the start keeps slipping, because on a ramp too steep for its grip the slip speed only grows.',
+        'Spinning platform: the person and stool are one fixed inertia I₀ on a frictionless bearing, and the two weights are point masses that the arms move in or out at a steady radial speed. ω follows from L = Iω at every instant, and the platform angle is integrated exactly (an arctangent formula). The small radial kinetic energy of the moving weights is left out, so W = ΔK holds between moments when the weights are still.',
+        'Clutch: two coaxial disks on frictionless bearings. While the faces slip, the clutch applies a constant friction torque τ (dry friction, independent of slip speed) until the speeds match, and then the disks lock. The motion is exact piece by piece, so L is conserved to round-off and kinetic energy plus heat always equals the starting energy.',
+        'Gyroscope: a symmetric top on a fixed frictionless pivot. The rotor is a uniform thin disk (I₃ = ½mR², I₁ = ¼mR² + ml² about the pivot) on a massless axle, and the spin never decays. The Euler-angle equations use the exactly conserved L₃ and L_z, integrated with RK4 at steps of 0.5 ms or less (shorter for fast spins and near the poles, where φ̇ grows as 1/sin²θ); energy drifts by less than 10⁻⁵ of mgl per minute even in extreme settings. The nutation band, period and mean precession come from the cubic’s roots and an exponentially convergent quadrature, and match the simulation to about 10⁻⁷. The spokes are drawn slowed, since the real spin (up to 3,800 rpm) would alias at 60 frames per second.',
+      ],
+      experiments: [
+        {
+          title: 'Who Wins the Race?',
+          prompt:
+            'In Rolling Race, predict the finishing order and run the default race. Then change the mass and the radius. Finally set the angle to 55°, and then to 60°, keeping μs = 0.6 and μk = 0.4.',
+          takeaway:
+            'On the 6 m ramp at 15°, the frictionless block wins in 2.17 s, then the solid sphere (2.57 s), cylinder (2.66 s), hollow sphere (2.81 s) and hoop (3.07 s): t ∝ √(1 + β), whatever the mass or size. The further out the mass, the more of the falling energy goes into spinning. A hoop needs μs ≥ ½ tan θ to roll, so with μs = 0.6 it skids above 50.2°. At 55° the skidding hoop (1.440 s) just beats the rolling solid sphere (1.446 s), because kinetic friction holds it back less than the grip it needed. At 60° the hollow sphere skids too, and the two finish together in 1.355 s: a skidding body’s time does not depend on its shape.',
+        },
+        {
+          title: 'Pull In, Spin Up',
+          prompt:
+            'On the Spinning Platform, press Pull Weights In and watch ω, K and the work done by your arms, then push the weights out again. Then go to Clutch and try Drop a still disk and Equal & opposite.',
+          takeaway:
+            'Pulling two 2 kg weights from 0.8 m to 0.15 m cuts I from 3.56 to 1.09 kg·m², so ω rises 3.27 times, from 2.0 to 6.53 rad/s, while L stays at 7.12 kg·m²/s. The energy grows from 7.1 J to 23.3 J: your arms do 16.1 J of work, against a pull that peaks at 16.5 N per weight near r = 0.29 m. In the clutch the friction is internal, so L is still conserved but energy is not. A still disk of equal inertia halves the speed (20 → 10 rad/s) and half of the 160 J becomes heat within 4.0 s. Equal and opposite spins stop dead, and all 180 J becomes heat.',
+        },
+        {
+          title: 'Why Doesn’t the Gyroscope Fall?',
+          prompt:
+            'In Gyroscope, start with Steady precession, then try Let go, Push back and Push forward while watching the inset. Then change the spin to 160 and to 40 rad/s, and change the rotor mass.',
+          takeaway:
+            'Spinning at 80 rad/s and tilted 55°, the rotor precesses steadily at 3.51 rad/s, one turn every 1.8 s (the fast-top formula mgl/I₃ω_s gives 3.07 rad/s). Let go from rest, it first dips to 78.1° and bobs back every 0.448 s, tracing cusps and precessing at 3.20 rad/s on average. Pushed back it loops; pushed forward it waves. At 160 rad/s the precession slows to 1.58 rad/s and the dip shrinks to under 5°. Below 53 rad/s there is no steady precession at 55°: at 40 rad/s the released rotor swings down to 122° before coming back. Changing the mass changes nothing, because the torque and the angular momentum are both proportional to m.',
+        },
+      ],
+    },
+  },
 ];
 
 export function getSimulationById(id: string): SimulationEntry | undefined {
