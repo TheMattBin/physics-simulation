@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+// Not 4173 (`npm run preview`'s default), so the suite never talks to a preview of an older build.
+const PORT = 4317;
 const CI = Boolean(process.env.CI);
 
 /**
@@ -15,7 +16,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: CI,
   retries: 0,
-  timeout: 60_000,
+  // Each lab test explores every control (up to 150 clicks plus slider sweeps).
+  timeout: 120_000,
   reporter: CI ? [['list'], ['github']] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}/`,
@@ -23,11 +25,11 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 1000 } } }],
-  // Build (about 3 s) so the suite never serves a stale dist/, then serve it like GitHub Pages would.
+  // Always build first (about 3 s) and never reuse a running server, so the suite can't test a stale dist/.
   webServer: {
     command: `npx vite build --logLevel warn && npx vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}/`,
-    reuseExistingServer: !CI,
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });

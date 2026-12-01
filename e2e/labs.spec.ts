@@ -3,9 +3,18 @@ import { SIMULATIONS } from '../src/simulations/registry.ts';
 
 const READY = SIMULATIONS.filter((s) => s.status === 'ready' && s.component);
 
-/** LabShell's own buttons, exercised separately: the transport bar and the theory panel. */
-const SHELL_BUTTONS =
-  /^(Play|Pause|Step|Reset|0\.25x|0\.5x|1x|2x|Equations & Theory|Guided Experiments|Model Assumptions|Reveal Physics Takeaway|Hide Takeaway)$/;
+/** Upper bound on button clicks per lab, so a button whose label changes on every click can't loop forever. */
+const MAX_CLICKS = 150;
+
+/**
+ * Explore passes per lab. Scenario tabs come first in page order, so the first pass can switch
+ * away from the default scenario before clicking its controls; later passes reload the lab
+ * and click whatever was seen but never clicked.
+ */
+const MAX_PASSES = 3;
+
+/** Options tried per select. Each can be costly (a new hydrogen orbital is resampled), so long lists are thinned. */
+const MAX_OPTIONS = 5;
 
 /** Collects uncaught exceptions and console.error calls for the lifetime of the page. */
 function trackErrors(page: Page): string[] {
@@ -17,20 +26,13 @@ function trackErrors(page: Page): string[] {
   return errors;
 }
 
-/** Waits for the next two animation frames, so React commits and the lab's RAF loop draws. */
-async function nextFrames(page: Page) {
-  await page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-  );
-}
-
 /**
- * Distinct colours (quantised to 4 bits per channel) on a 48×48 sample grid of the lab's
- * largest canvas. A canvas that never drew is one flat colour; any real scene has many.
+ * Distinct colours (quantised to 4 bits per channel) on a 48×48 sample grid of the largest
+ * canvas in LabShell's viewport. A canvas that never drew is one flat colour; a scene has many.
  */
-async function largestCanvasColours(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const canvases = [...document.querySelectorAll('canvas')];
+async function viewportColours(page: Page): Promise<number> {
+  return page.getByTestId('lab-viewport').evaluate((viewport) => {
+    const canvases = [...viewport.querySelectorAll('canvas')];
     const main = canvases.reduce<HTMLCanvasElement | null>(
       (best, c) => (!best || c.width * c.height > best.width * best.height ? c : best),
       null,
@@ -52,18 +54,181 @@ async function largestCanvasColours(page: Page): Promise<number> {
   });
 }
 
+/** Text a broken solver leaks into readouts: `NaN.toFixed(2)`, `(1/0).toFixed(2)`, a missing field. */
+const LEAK = /NaN|Infinity|undefined/;
+
+type ControlKind = 'button' | 'slider' | 'select';
+
+interface Control {
+  /** Label (sliders: label|min|max; unlabelled selects: their option values), plus #n when it repeats on screen. */
+  sig: string;
+  usable: boolean;
+  /** A select's option values. */
+  options: string[];
+}
+
+interface Probe {
+  /** The lab's controls of the probed kind, after the action. */
+  controls: Control[];
+  /** False when no usable control had the requested signature (it vanished or was disabled). */
+  acted: boolean;
+  /** A slider's or select's value before the action. */
+  previous: string | null;
+  /** Workspace text around a leaked NaN/Infinity/undefined, or ''. */
+  leak: string;
+}
+
+type Action = { sig: string; click: true } | { sig: string; value: 'max' | 'min' | (string & {}) };
+
 /**
- * Fails on errors logged so far, and on text a broken solver leaks into readouts
- * (`NaN.toFixed(2)`, `(1/0).toFixed(2)`, a missing field). The pattern has no word boundaries
- * because textContent runs a value into its unit ("NaNJ"); the catalog text uses none of
- * these strings.
+ * One round trip into the page: optionally click a button or set a slider or select (by
+ * signature), wait two frames so React commits and the RAF loop draws (also after an earlier
+ * click), then list the lab's own controls and scan the workspace for leaked text. Controls exclude LabShell's transport bar and theory
+ * panel, which are tested separately; the workspace (viewport, plots, telemetry, controls)
+ * excludes the theory text. The leak pattern has no word boundaries because textContent runs
+ * a value into its unit ("NaNJ").
  */
-async function expectHealthy(page: Page, errors: string[], stage: string) {
+async function probe(page: Page, kind: ControlKind, action?: Action): Promise<Probe> {
+  return page.locator('main').evaluate(
+    async (main, [kind, action, leakSource]) => {
+      const list = () => {
+        const selector = kind === 'button' ? 'button' : kind === 'slider' ? 'input[type="range"]' : 'select';
+        const elements = [
+          ...main.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>(selector),
+        ].filter(
+          (el) => !el.closest('[data-testid="lab-transport"], [data-testid="lab-theory"]'),
+        );
+        const repeats = new Map<string, number>();
+        return elements.map((el) => {
+          const options = el instanceof HTMLSelectElement ? [...el.options].map((o) => o.value) : [];
+          let label: string;
+          if (el instanceof HTMLButtonElement) {
+            label = (el.textContent ?? '').trim() || el.title || el.getAttribute('aria-label') || '(unlabelled)';
+          } else if (el instanceof HTMLSelectElement) {
+            // A wrapping <label> also contains the option texts; keep only its own words.
+            const own = (el.labels[0]?.textContent ?? '').replace(el.textContent ?? '', '').trim();
+            // Labelled selects are visited once, though their options may change with the scenario.
+            label = own || `(unlabelled)|${options.join(',')}`;
+          } else {
+            label = `${el.parentElement?.querySelector('label')?.textContent?.trim() ?? '(unlabelled)'}|${el.min}|${el.max}`;
+          }
+          const n = (repeats.get(label) ?? 0) + 1;
+          repeats.set(label, n);
+          const box = el.getBoundingClientRect();
+          const usable =
+            !el.disabled && box.width > 0 && box.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+          return { el, sig: n > 1 ? `${label}#${n}` : label, usable, options };
+        });
+      };
+
+      let acted = false;
+      let previous: string | null = null;
+      const hit = action ? list().find((c) => c.usable && c.sig === action.sig) : undefined;
+      if (action && hit) {
+        const el = hit.el;
+        if ('click' in action) {
+          el.click();
+        } else if (!(el instanceof HTMLButtonElement)) {
+          previous = el.value;
+          let value = action.value;
+          if (el instanceof HTMLInputElement && value === 'max') value = el.max;
+          if (el instanceof HTMLInputElement && value === 'min') value = el.min;
+          // React tracks the value it last rendered; the native setter makes the change visible to it.
+          // One event only (what React's onChange listens for): a second would re-read the DOM
+          // value after React rendered, and the browser has already clamped a bad value (NaN) away.
+          const isSelect = el instanceof HTMLSelectElement;
+          const proto = isSelect ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+          Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+          el.dispatchEvent(new Event(isSelect ? 'change' : 'input', { bubbles: true }));
+        }
+        acted = true;
+      }
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+      const text = main.querySelector('[data-testid="lab-workspace"]')?.textContent ?? '';
+      const leak = new RegExp(leakSource).exec(text);
+      return {
+        controls: list().map(({ sig, usable, options }) => ({ sig, usable, options })),
+        acted,
+        previous,
+        leak: leak ? text.slice(Math.max(0, leak.index - 60), leak.index + 20) : '',
+      };
+    },
+    [kind, action ?? null, LEAK.source] as const,
+  );
+}
+
+/** Fails on errors logged so far and on leaked readout text, naming the stage. */
+function expectHealthy(result: Probe, errors: string[], stage: string) {
   expect(errors, `errors ${stage}`).toEqual([]);
-  const text = (await page.locator('main').textContent()) ?? '';
-  const leak = /NaN|Infinity|undefined/.exec(text);
-  const context = leak ? text.slice(Math.max(0, leak.index - 60), leak.index + 20) : '';
-  expect(context, `a readout shows "${leak?.[0]}" ${stage}`).toBe('');
+  expect(result.leak, `a readout shows NaN, Infinity or undefined ${stage}`).toBe('');
+}
+
+/**
+ * Pushes every usable slider not yet in `visited` to its maximum and then its minimum, and
+ * moves every new select through each of its options, checking health at each value, then puts
+ * the control back. Run after every click, so the inputs that a scenario tab, toggle or select
+ * option reveals get their turn too.
+ */
+async function visitNewInputs(page: Page, visited: Set<string>, errors: string[]) {
+  for (const kind of ['slider', 'select', 'slider'] as const) {
+    let controls = (await probe(page, kind)).controls;
+    for (;;) {
+      const next = controls.find((c) => c.usable && !visited.has(c.sig));
+      if (!next) break;
+      visited.add(next.sig);
+      const values = kind === 'slider' ? ['max', 'min'] : spread(next.options, MAX_OPTIONS);
+      let original: string | null = null;
+      for (const value of values) {
+        const result = await probe(page, kind, { sig: next.sig, value });
+        if (!result.acted) break;
+        original ??= result.previous;
+        expectHealthy(result, errors, `with ${kind} "${next.sig}" at ${value}`);
+        // A select option can reveal sliders of its own (another fluid's or material's inputs).
+        if (kind === 'select') await visitNewInputs(page, visited, errors);
+      }
+      controls = (await probe(page, kind, original === null ? undefined : { sig: next.sig, value: original })).controls;
+    }
+  }
+}
+
+/** Up to `n` items spread evenly over `items`, always keeping the first and the last. */
+function spread<T>(items: T[], n: number): T[] {
+  if (items.length <= n) return items;
+  return Array.from({ length: n }, (_, i) => items[Math.round((i * (items.length - 1)) / (n - 1))]);
+}
+
+/** Shared across passes: what each lab test has already seen, clicked and visited. */
+interface Exploration {
+  clicked: Set<string>;
+  visited: Set<string>;
+  /** Click number at which each button signature first appeared. */
+  firstSeen: Map<string, number>;
+  clicks: number;
+}
+
+/**
+ * Clicks the lab's own buttons one at a time, depth-first: among the unclicked buttons on
+ * screen it takes the one that appeared most recently (a scenario's presets before the next
+ * scenario tab), then visits whatever new sliders and selects the click revealed. A button
+ * that disables itself before its turn (a closing launch window) is skipped.
+ */
+async function explore(page: Page, state: Exploration, errors: string[]) {
+  await visitNewInputs(page, state.visited, errors);
+  let buttons = (await probe(page, 'button')).controls;
+  while (state.clicks < MAX_CLICKS) {
+    for (const b of buttons) if (!state.firstSeen.has(b.sig)) state.firstSeen.set(b.sig, state.clicks);
+    const candidates = buttons.filter((b) => b.usable && !state.clicked.has(b.sig));
+    if (candidates.length === 0) return;
+    const seen = (b: Control) => state.firstSeen.get(b.sig)!;
+    const next = candidates.reduce((best, b) => (seen(b) > seen(best) ? b : best));
+    state.clicked.add(next.sig);
+    state.clicks++;
+    const result = await probe(page, 'button', { sig: next.sig, click: true });
+    expectHealthy(result, errors, `after clicking "${next.sig}"`);
+    await visitNewInputs(page, state.visited, errors);
+    buttons = (await probe(page, 'button')).controls;
+  }
 }
 
 test('catalog lists every ready lab', async ({ page }) => {
@@ -100,58 +265,41 @@ for (const lab of READY) {
 
     // Runs for a moment and has drawn a real scene.
     await page.waitForTimeout(800);
-    expect(await largestCanvasColours(page), 'the main canvas is blank').toBeGreaterThanOrEqual(4);
-    await expectHealthy(page, errors, 'after loading');
+    expect(await viewportColours(page), 'the viewport canvas is blank').toBeGreaterThanOrEqual(4);
+    expectHealthy(await probe(page, 'button'), errors, 'after loading');
 
     // Transport bar: pause/play, single step, speed, reset.
-    const toggle = page.getByRole('button', { name: /^(Play|Pause)$/ });
+    const transport = page.getByTestId('lab-transport');
+    const toggle = transport.getByRole('button', { name: /^(Play|Pause)$/ });
     await toggle.click();
-    await page.getByRole('button', { name: 'Step', exact: true }).click();
+    await transport.getByRole('button', { name: 'Step', exact: true }).click();
     await toggle.click();
-    await page.getByRole('button', { name: '2x', exact: true }).click();
-    await page.getByRole('button', { name: 'Reset', exact: true }).click();
-    await nextFrames(page);
-    await expectHealthy(page, errors, 'after the transport controls');
+    await transport.getByRole('button', { name: '2x', exact: true }).click();
+    await transport.getByRole('button', { name: 'Reset', exact: true }).click();
+    expectHealthy(await probe(page, 'button'), errors, 'after the transport controls');
 
-    // Every enabled slider to its maximum, then its minimum, then back. Sliders can appear
-    // or disappear as others change, so re-query each one by position.
-    const sliders = page.locator('input[type="range"]');
-    const count = await sliders.count();
-    for (let i = 0; i < count; i++) {
-      const slider = sliders.nth(i);
-      if ((await sliders.count()) <= i || !(await slider.isEnabled())) continue;
-      const original = await slider.inputValue();
-      for (const bound of ['max', 'min'] as const) {
-        const value = await slider.getAttribute(bound);
-        if (value !== null) await slider.fill(value);
-        await nextFrames(page);
+    // Every control the lab shows, in every scenario the explorer can reach.
+    const state: Exploration = { clicked: new Set(), visited: new Set(), firstSeen: new Map(), clicks: 0 };
+    for (let pass = 1; pass <= MAX_PASSES; pass++) {
+      if (pass > 1) {
+        const missed = [...state.firstSeen.keys()].some((sig) => !state.clicked.has(sig));
+        if (!missed || state.clicks >= MAX_CLICKS) break;
+        await page.reload();
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(lab.title);
       }
-      if ((await sliders.count()) > i && (await slider.isEnabled())) await slider.fill(original);
+      const before = state.clicks;
+      await explore(page, state, errors);
+      if (pass > 1 && state.clicks === before) break;
     }
     await page.waitForTimeout(400);
-    await expectHealthy(page, errors, 'after the slider sweep');
-
-    // Every other button once, in page order: scenario tabs, presets, toggles, actions. A click
-    // can swap the panel (a new scenario's controls), so re-query by position as with sliders.
-    const buttons = page.locator('main button');
-    const buttonCount = await buttons.count();
-    for (let i = 0; i < buttonCount && i < (await buttons.count()); i++) {
-      const button = buttons.nth(i);
-      const name =
-        ((await button.textContent()) ?? '').trim() || ((await button.getAttribute('title')) ?? `button ${i}`);
-      if (SHELL_BUTTONS.test(name) || !(await button.isVisible()) || !(await button.isEnabled())) continue;
-      await button.click();
-      await nextFrames(page);
-      expect(errors, `errors after clicking "${name}"`).toEqual([]);
-    }
-    await page.waitForTimeout(400);
-    await expectHealthy(page, errors, 'after clicking every button');
+    expectHealthy(await probe(page, 'button'), errors, 'after exploring every control');
 
     // Theory panel: every tab renders, and every equation compiles.
-    await expect(page.locator('.katex-error'), 'an equation failed to render').toHaveCount(0);
-    await page.getByRole('button', { name: 'Guided Experiments' }).click();
-    await page.getByRole('button', { name: 'Reveal Physics Takeaway' }).first().click();
-    await page.getByRole('button', { name: 'Model Assumptions' }).click();
+    const theory = page.getByTestId('lab-theory');
+    await expect(theory.locator('.katex-error'), 'an equation failed to render').toHaveCount(0);
+    await theory.getByRole('button', { name: 'Guided Experiments' }).click();
+    await theory.getByRole('button', { name: 'Reveal Physics Takeaway' }).first().click();
+    await theory.getByRole('button', { name: 'Model Assumptions' }).click();
     expect(errors, 'errors in the theory panel').toEqual([]);
   });
 }

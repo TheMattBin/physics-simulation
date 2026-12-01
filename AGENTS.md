@@ -20,7 +20,7 @@ Always verify `npm test` and `npm run build` pass with zero failures or TypeScri
 - **Math:** KaTeX via `<MathFormula />` (`src/components/MathFormula.tsx`).
 - **Deployment:** Automated via `.github/workflows/deploy.yml` on pushes to `main` (tests, then build). Keep everything 100% client-side (no backend dependencies).
 - **Tests:** `node:test` run with type stripping, no test framework. Solvers import each other with explicit `.ts` extensions (`allowImportingTsExtensions`) so Node can load them directly. Test files are type-checked by `tsconfig.test.json` (with `@types/node`) and excluded from the app's `tsconfig.json`.
-- **Smoke tests:** `e2e/labs.spec.ts` (Playwright, Chromium) opens every `ready` lab in `registry.ts`. Each must render its title, draw a non-blank main canvas, survive the transport bar and every slider pushed to its max and min, render all its KaTeX, and log no `pageerror`/`console.error` and no `NaN`/`Infinity`/`undefined` text. A new lab is covered automatically once registered.
+- **Smoke tests:** `e2e/labs.spec.ts` (Playwright, Chromium) opens every `ready` lab in `registry.ts`. Each must render its title, draw a non-blank viewport canvas, survive the transport bar, and render all its KaTeX. It then explores the lab's own controls depth-first: every button it can reach (scenario tabs, presets, toggles), every slider pushed to its max and min, and up to 5 options of every `<select>`. After every action there must be no `pageerror`/`console.error` and no `NaN`/`Infinity`/`undefined` in the workspace text. A new lab is covered automatically once registered. `LabShell`'s `data-testid`s (`lab-transport`, `lab-viewport`, `lab-workspace`, `lab-theory`) are how the suite finds its parts; keep them.
 
 ## Architecture Overview
 

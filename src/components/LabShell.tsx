@@ -71,55 +71,57 @@ export function LabShell({
           <p className="max-w-2xl text-sm text-slate-400">{meta.subtitle}</p>
         </div>
 
-        {/* Transport Controls */}
+        {/* Transport Controls (test ids: see e2e/labs.spec.ts) */}
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleRun}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
-              running
-                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
-                : 'border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
-            }`}
-          >
-            {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-            {running ? 'Pause' : 'Play'}
-          </button>
+          <div data-testid="lab-transport" className="contents">
+            <button
+              type="button"
+              onClick={onToggleRun}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                running
+                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                  : 'border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
+              }`}
+            >
+              {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              {running ? 'Pause' : 'Play'}
+            </button>
 
-          <button
-            type="button"
-            onClick={onStep}
-            title="Advance single physics step"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:border-slate-700 hover:bg-slate-800 hover:text-white"
-          >
-            <StepForward className="h-3.5 w-3.5" />
-            Step
-          </button>
+            <button
+              type="button"
+              onClick={onStep}
+              title="Advance single physics step"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:border-slate-700 hover:bg-slate-800 hover:text-white"
+            >
+              <StepForward className="h-3.5 w-3.5" />
+              Step
+            </button>
 
-          <button
-            type="button"
-            onClick={onReset}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:border-slate-700 hover:bg-slate-800 hover:text-white"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset
-          </button>
+            <button
+              type="button"
+              onClick={onReset}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:border-slate-700 hover:bg-slate-800 hover:text-white"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset
+            </button>
 
-          <div className="flex items-center rounded-lg border border-slate-800 bg-slate-900/90 p-0.5">
-            {SPEEDS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => onSpeedChange(s)}
-                className={`rounded-md px-2 py-1 font-mono text-[11px] transition-colors ${
-                  speed === s
-                    ? 'bg-sky-500/20 text-sky-300'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {s}x
-              </button>
-            ))}
+            <div className="flex items-center rounded-lg border border-slate-800 bg-slate-900/90 p-0.5">
+              {SPEEDS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => onSpeedChange(s)}
+                  className={`rounded-md px-2 py-1 font-mono text-[11px] transition-colors ${
+                    speed === s
+                      ? 'bg-sky-500/20 text-sky-300'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {s}x
+                </button>
+              ))}
+            </div>
           </div>
 
           {extraToolbar}
@@ -127,10 +129,13 @@ export function LabShell({
       </div>
 
       {/* Main Lab Workspace */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <div data-testid="lab-workspace" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left/Main Viewport + Plots */}
         <div className="space-y-4 lg:col-span-8">
-          <div className="overflow-hidden rounded-xl border border-slate-800/90 bg-[#080c16] shadow-[0_0_40px_rgba(0,0,0,0.45)]">
+          <div
+            data-testid="lab-viewport"
+            className="overflow-hidden rounded-xl border border-slate-800/90 bg-[#080c16] shadow-[0_0_40px_rgba(0,0,0,0.45)]"
+          >
             {canvas}
           </div>
           {belowCanvas}
@@ -158,7 +163,7 @@ export function LabShell({
 
       {/* Theory, Equations & Guided Lab Section */}
       {meta.theory && (
-        <section className="mt-8 rounded-xl border border-slate-800/90 bg-[#0b101d]">
+        <section data-testid="lab-theory" className="mt-8 rounded-xl border border-slate-800/90 bg-[#0b101d]">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 px-5 py-3.5">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
               <BookOpen className="h-4 w-4 text-sky-400" />
