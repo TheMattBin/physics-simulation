@@ -14,6 +14,15 @@ export interface XYSeries {
   width?: number;
   /** Hide from the legend */
   quiet?: boolean;
+  /** The values the series stands for, exported as CSV in place of the points that draw it (see stickSeries). */
+  data?: { x: number; y: number }[];
+}
+
+/** Vertical sticks up from y = 0 (a line spectrum, a histogram's bars), drawn as one polyline. */
+export function stickSeries(label: string, color: string, pts: { x: number; y: number }[], width = 2): XYSeries {
+  const points: { x: number; y: number }[] = [];
+  for (const p of pts) points.push({ x: p.x, y: 0 }, { x: p.x, y: p.y }, { x: p.x, y: 0 });
+  return { label, color, points, width, data: pts };
 }
 
 export type ChartSeries = XYSeries;
@@ -94,7 +103,11 @@ export function XYChart({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawRef = useRef<() => void>(() => {});
   // Every labelled series with data, including quiet ones (comparison curves left out of the legend).
-  const exported = series.filter((s) => s.label && s.points.length > 0);
+  const exported = series
+    .filter((s) => s.label && (s.data ?? s.points).length > 0)
+    .map((s) => ({ label: s.label, points: s.data ?? s.points }));
+  // What the canvas last drew: the CSV exports this, so it always matches the chart on screen
+  const drawnRef = useRef(exported);
 
   // One ResizeObserver for the chart's lifetime; it always invokes the latest draw function
   useEffect(() => {
@@ -328,6 +341,7 @@ export function XYChart({
       ctx.restore();
     };
     drawRef.current = draw;
+    drawnRef.current = exported;
     draw();
     // Redraw only when the caller's data version changes
   }, [version]);
@@ -351,7 +365,7 @@ export function XYChart({
           <CsvButton
             title={title}
             disabled={exported.length === 0}
-            table={() => xyTable(xLabel, yLabel, exported)}
+            table={() => xyTable(xLabel, yLabel, drawnRef.current)}
           />
         </div>
       </div>

@@ -3,7 +3,7 @@ import { Square, Volume2 } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
 import { ParameterSlider } from '../../components/ParameterSlider';
-import { XYChart, type XYSeries } from '../../components/XYChart';
+import { XYChart, stickSeries } from '../../components/XYChart';
 import { clamp, syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
 import { SAMPLE_RATE, createSoundPlayer } from './audio';
@@ -118,12 +118,6 @@ function stringParams(u: StringUi): StringParams {
   const L = pr.L * Math.pow(2, -u.fret / 12);
   const B = pr.steelD > 0 ? (presetB(pr) * pr.T * pr.L * pr.L) / (u.T * L * L) : 0;
   return { L, T: u.T, mu: pr.mu, B, excitation: u.excitation, at: u.at, mode: u.mode, sigma1: pr.sigma1, kappa: pr.kappa };
-}
-
-function stickSeries(label: string, color: string, pts: { x: number; y: number }[], width = 2): XYSeries {
-  const points: { x: number; y: number }[] = [];
-  for (const p of pts) points.push({ x: p.x, y: 0 }, { x: p.x, y: p.y }, { x: p.x, y: 0 });
-  return { label, color, points, width };
 }
 
 function noteText(f: number): string {

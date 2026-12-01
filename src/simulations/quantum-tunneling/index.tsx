@@ -378,10 +378,11 @@ export function QuantumTunnelingLab({ meta }: { meta: SimulationEntry }) {
         version={tm.version}
         x={{ label: 'Time', unit: 'fs', values: buffers.t.toArray() }}
         series={[
-          { label: 'R', color: QCOLORS.reflected, values: buffers.R.toArray() },
-          { label: 'T', color: QCOLORS.transmitted, values: buffers.T.toArray() },
-          { label: 'in barrier', color: QCOLORS.potential, values: buffers.mid.toArray() },
-          { label: 'total', color: '#e2e8f0', values: buffers.sum.toArray(), dashed: true },
+          // Probabilities: no unit in the CSV headers
+          { label: 'R', color: QCOLORS.reflected, values: buffers.R.toArray(), unit: '' },
+          { label: 'T', color: QCOLORS.transmitted, values: buffers.T.toArray(), unit: '' },
+          { label: 'in barrier', color: QCOLORS.potential, values: buffers.mid.toArray(), unit: '' },
+          { label: 'total', color: '#e2e8f0', values: buffers.sum.toArray(), dashed: true, unit: '' },
         ]}
       />
       <TransmissionPlot params={p} pot={pot} measuredT={tm.T} />

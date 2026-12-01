@@ -3,7 +3,7 @@ import { Volume2, VolumeX } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
 import { ParameterSlider } from '../../components/ParameterSlider';
-import { XYChart, type XYSeries } from '../../components/XYChart';
+import { XYChart, stickSeries } from '../../components/XYChart';
 import { clamp, syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
 import { drawChainGrid, drawDating, drawSample, drawSeries, MODE_LABEL } from './draw';
@@ -81,12 +81,6 @@ function survivorsSorted(sorted: Float64Array, t: number): number {
     else hi = mid;
   }
   return sorted.length - lo;
-}
-
-function stickSeries(label: string, color: string, pts: { x: number; y: number }[], width = 3): XYSeries {
-  const points: { x: number; y: number }[] = [];
-  for (const p of pts) points.push({ x: p.x, y: 0 }, { x: p.x, y: p.y }, { x: p.x, y: 0 });
-  return { label, color, points, width };
 }
 
 function splitText(text: string): { value: string; unit?: string } {

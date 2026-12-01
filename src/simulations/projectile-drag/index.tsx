@@ -31,6 +31,16 @@ const DEFAULT_PARAMS: ProjectileParams = {
   launchHeight: 1.5,
 };
 
+/**
+ * The terminal-velocity reference line's value for each plot sample: NaN when there is no
+ * line (vacuum, or v_t far above the launch speed, off the plot's scale). Pushed with every
+ * sample so the plot's columns stay the same length and its CSV rows line up.
+ */
+function terminalLine(p: ProjectileParams): number {
+  const vt = terminalVelocity(p);
+  return Number.isFinite(vt) && vt < p.v0 * 2.5 ? vt : NaN;
+}
+
 export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
   const [params, setParams] = useState<ProjectileParams>(DEFAULT_PARAMS);
   const [activePreset, setActivePreset] = useState('baseball');
@@ -97,11 +107,10 @@ export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
     vtBufRef.current.clear();
     timeBufRef.current.clear();
 
-    const vt = Math.min(terminalVelocity(nextParams), nextParams.v0 * 2.2);
     timeBufRef.current.push(d0.t);
     speedBufRef.current.push(nextParams.v0);
     vxBufRef.current.push(d0.vx);
-    if (Number.isFinite(vt)) vtBufRef.current.push(vt);
+    vtBufRef.current.push(terminalLine(nextParams));
 
     setTelemetry((prev) => ({
       t: 0,
@@ -371,10 +380,7 @@ export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
             timeBufRef.current.push(ds.t);
             speedBufRef.current.push(spd);
             vxBufRef.current.push(ds.vx);
-            const vt = terminalVelocity(p);
-            if (Number.isFinite(vt) && vt < p.v0 * 2.5) {
-              vtBufRef.current.push(vt);
-            }
+            vtBufRef.current.push(terminalLine(p));
             setTelemetry((prev) => ({
               t: ds.t,
               speedNow: spd,
@@ -412,6 +418,7 @@ export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
     timeBufRef.current.push(ds.t);
     speedBufRef.current.push(spd);
     vxBufRef.current.push(ds.vx);
+    vtBufRef.current.push(terminalLine(p));
     setTelemetry((prev) => ({
       t: ds.t,
       speedNow: spd,
@@ -474,7 +481,7 @@ export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
           series={[
             { label: 'Speed |v(t)|', color: '#f59e0b', values: speedBufRef.current.toArray() },
             { label: 'Horizontal v_x(t)', color: '#38bdf8', values: vxBufRef.current.toArray() },
-            ...(vtBufRef.current.length > 1
+            ...(vtBufRef.current.toArray().some(Number.isFinite)
               ? [
                   {
                     label: `Terminal v_t (${analysis.vt.toFixed(1)} m/s)`,
