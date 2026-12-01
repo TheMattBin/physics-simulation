@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { LabShell } from '../../components/LabShell';
 import { LivePlot } from '../../components/LivePlot';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf, pair } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { clamp, syncCanvasSize } from '../../engine/math';
 import { RingBuffer } from '../../engine/ringBuffer';
@@ -44,48 +46,80 @@ function seededUniform(seed: number): number {
   return Math.max(1e-6, Math.min(0.999999, x - Math.floor(x)));
 }
 
+/** A draggable sandbox event in a share link (light-years), within the drag bounds. */
+const EVENT_FIELD = pair('x', 'ct', -9.2, 9.2);
+
 export function SpecialRelativityLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<SRScenario>('twins');
+  const [scenario, setScenario] = useShared<SRScenario>(
+    'scenario',
+    'twins',
+    oneOf(['twins', 'barn-pole', 'muon', 'sandbox']),
+  );
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 
   // 1. Twin Paradox state
-  const [twinCfg, setTwinCfg] = useState<TwinConfig>({
-    distanceLy: 4.0,
-    betaMax: 0.8,
-    mode: 'instant',
-    properAccelLyYr2: 1.5 * ONE_G_LY_PER_YR2,
-    pulsePeriodYr: 1.0,
-  });
-  const [showPulses, setShowPulses] = useState(true);
-  const [showSimultaneity, setShowSimultaneity] = useState(true);
-  const [showLightCones, setShowLightCones] = useState(false);
+  const [twinCfg, setTwinCfg] = useSharedObject<TwinConfig>(
+    {
+      distanceLy: 4.0,
+      betaMax: 0.8,
+      mode: 'instant',
+      properAccelLyYr2: 1.5 * ONE_G_LY_PER_YR2,
+      pulsePeriodYr: 1.0,
+    },
+    {
+      distanceLy: num(1, 8),
+      betaMax: num(0.2, 0.96),
+      mode: oneOf(['instant', 'smooth']),
+      properAccelLyYr2: num(0.5 * ONE_G_LY_PER_YR2, 4 * ONE_G_LY_PER_YR2),
+    },
+    'twin',
+  );
+  const [showPulses, setShowPulses] = useShared('pulses', true, bool);
+  const [showSimultaneity, setShowSimultaneity] = useShared('simultaneity', true, bool);
+  const [showLightCones, setShowLightCones] = useShared('cones', false, bool);
 
   // 2. Barn-Pole state
-  const [barnCfg, setBarnCfg] = useState<BarnPoleConfig>({
-    barnRestLengthM: 10,
-    poleRestLengthM: 12.5,
-    beta: 0.8,
-    activeFrame: 'primary',
-  });
+  const [barnCfg, setBarnCfg] = useSharedObject<BarnPoleConfig>(
+    { barnRestLengthM: 10, poleRestLengthM: 12.5, beta: 0.8, activeFrame: 'primary' },
+    {
+      barnRestLengthM: num(6, 14),
+      poleRestLengthM: num(6, 18),
+      beta: num(0.15, 0.95),
+      activeFrame: oneOf(['primary', 'boosted']),
+    },
+    'barn',
+  );
 
   // 3. Muon state
-  const [muonCfg, setMuonCfg] = useState<MuonConfig>({
-    altitudeKm: 15,
-    beta: 0.995,
-    activeFrame: 'primary',
-  });
+  const [muonCfg, setMuonCfg] = useSharedObject<MuonConfig>(
+    { altitudeKm: 15, beta: 0.995, activeFrame: 'primary' },
+    { altitudeKm: num(4, 25), beta: num(0.9, 0.999), activeFrame: oneOf(['primary', 'boosted']) },
+    'muon',
+  );
 
   // 4. Sandbox state
-  const [sandbox, setSandbox] = useState<SandboxState>({
-    e1: { x: -2, ct: -1.5 },
-    e2: { x: 4.5, ct: 1.0 },
-    observerBeta: 0.55,
-    probeU1: -0.75,
-    probeU2: 0.85,
-    showHyperbola: true,
-    showProbes: false,
-  });
+  const [sandbox, setSandbox] = useSharedObject<SandboxState>(
+    {
+      e1: { x: -2, ct: -1.5 },
+      e2: { x: 4.5, ct: 1.0 },
+      observerBeta: 0.55,
+      probeU1: -0.75,
+      probeU2: 0.85,
+      showHyperbola: true,
+      showProbes: false,
+    },
+    {
+      e1: EVENT_FIELD,
+      e2: EVENT_FIELD,
+      observerBeta: num(-0.9, 0.9),
+      probeU1: num(-0.95, 0.95),
+      probeU2: num(-0.95, 0.95),
+      showHyperbola: bool,
+      showProbes: bool,
+    },
+    'sb',
+  );
 
   const [telemetryTick, setTelemetryTick] = useState(0);
 
@@ -115,7 +149,7 @@ export function SpecialRelativityLab({ meta }: { meta: SimulationEntry }) {
   // Runtime mutable state
   const simClockRef = useRef({
     twinTimeYr: 0,
-    barnCtM: -14,
+    barnCtM: -barnPoleTimeSpanM(solveBarnPole(barnCfg)),
     muonSimUs: 0,
     muonSpawnCursorUs: 0,
     muonSeed: 1,

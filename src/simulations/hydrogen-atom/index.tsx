@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared } from '../../components/share';
+import { bool, oneOf, orNone, type Field } from '../../engine/share';
 import { syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
 import { drawAtom, bestPlane, planeToXYZ, type AtomScene, type AtomView } from './draw';
@@ -49,6 +51,30 @@ const PRESETS: { id: PresetId; label: string; state: AtomState }[] = [
 ];
 
 const N_MAX = 4;
+
+/** An orbital in a share link as "n,l,m", valid only with 1 ≤ n ≤ N_MAX, 0 ≤ l < n and |m| ≤ l. */
+function parseOrbital(raw: string): Orbital | undefined {
+  const parts = raw.split(',');
+  if (parts.length !== 3 || parts.some((x) => !/^-?\d+$/.test(x))) return undefined;
+  const [n, l, m] = parts.map(Number);
+  return n >= 1 && n <= N_MAX && l >= 0 && l < n && Math.abs(m) <= l ? { n, l, m } : undefined;
+}
+
+/** The atom's state: "n,l,m" for the primary orbital, "+n,l,m" after it for a superposition partner. */
+const ATOM_FIELD: Field<AtomState> = {
+  parse(raw) {
+    const [a, b, extra] = raw.split('+');
+    const primary = parseOrbital(a);
+    const partner = b === undefined ? null : parseOrbital(b);
+    if (!primary || partner === undefined || extra !== undefined) return undefined;
+    // A state can't be superposed with itself
+    return { primary, partner: partner && same(partner, primary) ? null : partner };
+  },
+  format: (s) => `${key(s.primary)}${s.partner ? `+${key(s.partner)}` : ''}`,
+};
+
+/** The highlighted preset, or none once the state was picked by hand. */
+const PRESET_FIELD = orNone(oneOf(PRESETS.map((p) => p.id)));
 const CLOUD_POINTS = 7000;
 const SLICE_GRID = 150;
 const VISUAL_BEAT_HZ = 0.5; // the superposition's charge cloud oscillates once per 2 s at 1x
@@ -148,11 +174,11 @@ const choiceClass = (active: boolean, disabled = false) =>
   }`;
 
 export function HydrogenAtomLab({ meta }: { meta: SimulationEntry }) {
-  const [presetId, setPresetId] = useState<PresetId | null>('2p');
-  const [atom, setAtom] = useState<AtomState>(PRESETS[1].state);
-  const [mode, setMode] = useState<'cloud' | 'slice'>('cloud');
-  const [showBohr, setShowBohr] = useState(false);
-  const [autoRotate, setAutoRotate] = useState(true);
+  const [presetId, setPresetId] = useShared<PresetId | null>('preset', '2p', PRESET_FIELD);
+  const [atom, setAtom] = useShared<AtomState>('state', PRESETS[1].state, ATOM_FIELD);
+  const [mode, setMode] = useShared<'cloud' | 'slice'>('view', 'cloud', oneOf(['cloud', 'slice']));
+  const [showBohr, setShowBohr] = useShared('bohr', false, bool);
+  const [autoRotate, setAutoRotate] = useShared('rotate', true, bool);
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [emitted, setEmitted] = useState<EmittedLine[]>([]);

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { LabShell } from '../../components/LabShell';
 import { LivePlot } from '../../components/LivePlot';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { XYChart, type XYMarker, type XYSeries } from '../../components/XYChart';
 import { clamp, syncCanvasSize } from '../../engine/math';
@@ -84,19 +86,58 @@ function fmt(x: number, digits = 2): string {
 }
 
 export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<Scenario>('race');
+  const [scenario, setScenario] = useShared<Scenario>('scenario', 'race', oneOf(['race', 'skater', 'clutch', 'gyro']));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [, setTick] = useState(0);
 
-  const [race, setRace] = useState<RollingParams>(RACE_DEFAULT);
-  const [focus, setFocus] = useState(1);
-  const [skater, setSkater] = useState<SkaterParams>(SKATER_DEFAULT);
-  const [rTarget, setRTarget] = useState(SKATER_DEFAULT.initialRadius);
-  const [radialSpeed, setRadialSpeed] = useState(0.4);
-  const [clutch, setClutch] = useState<ClutchParams>(CLUTCH_DEFAULT);
-  const [gyro, setGyro] = useState<GyroParams>(GYRO_DEFAULT);
-  const [showVectors, setShowVectors] = useState(true);
+  // The reset effects below rebuild each scenario's runtime from these on mount
+  const [race, setRace] = useSharedObject<RollingParams>(
+    RACE_DEFAULT,
+    {
+      angleDeg: num(5, 65),
+      muS: num(0, 1.2),
+      // Its slider stops at μs; the solver clamps μk ≤ μs too
+      muK: num(0, 1.2),
+      rampLength: num(1, 10),
+      mass: num(0.2, 20),
+      radius: num(0.03, 0.5),
+    },
+    'race',
+  );
+  const [focus, setFocus] = useShared('focus', 1, num(0, ROLLING_BODIES.length - 1, { int: true }));
+  const [skater, setSkater] = useSharedObject<SkaterParams>(
+    SKATER_DEFAULT,
+    { baseInertia: num(0.2, 4), armMass: num(0.2, 5), initialRadius: num(R_MIN, R_MAX), initialOmega: num(0.5, 6) },
+    'skater',
+  );
+  // Where the arms are heading: live state, which resetting the skater returns to r₀ (not shared)
+  const [rTarget, setRTarget] = useState(skater.initialRadius);
+  const [radialSpeed, setRadialSpeed] = useShared('armSpeed', 0.4, num(0.05, 1));
+  const [clutch, setClutch] = useSharedObject<ClutchParams>(
+    CLUTCH_DEFAULT,
+    {
+      I1: num(0.1, 2),
+      I2: num(0.1, 2),
+      omega1Init: num(-30, 30),
+      omega2Init: num(-30, 30),
+      frictionTorque: num(0.2, 10),
+    },
+    'clutch',
+  );
+  const [gyro, setGyro] = useSharedObject<GyroParams>(
+    GYRO_DEFAULT,
+    {
+      mass: num(0.1, 2),
+      rotorRadius: num(0.05, 0.2),
+      pivotLength: num(0.05, 0.3),
+      spinOmega: num(20, 400),
+      tiltDeg: num(10, 130),
+      launchMode: oneOf(['rest', 'steady', 'looping', 'wavy']),
+    },
+    'gyro',
+  );
+  const [showVectors, setShowVectors] = useShared('vectors', true, bool);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const runningRef = useRef(running);

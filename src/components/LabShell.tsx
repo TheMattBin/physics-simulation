@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { DOMAINS, type SimulationEntry } from '../engine/types';
 import { MathFormula } from './MathFormula';
+import { ShareButton } from './share';
 
 interface LabShellProps {
   meta: SimulationEntry;
@@ -122,6 +123,7 @@ export function LabShell({
                 </button>
               ))}
             </div>
+            <ShareButton labId={meta.id} />
           </div>
 
           {extraToolbar}

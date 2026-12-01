@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownToLine, Layers, Trash2 } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
@@ -119,15 +121,21 @@ function readTelemetry(t: TensileTest, version: number): Telemetry {
 }
 
 export function TensileTestLab({ meta }: { meta: SimulationEntry }) {
-  const [params, setParams] = useState<SpecimenParams>(DEFAULT_PARAMS);
+  const [params, setParams] = useSharedObject<SpecimenParams>(DEFAULT_PARAMS, {
+    material: oneOf(['steel', 'aluminium', 'copper', 'titanium', 'alumina']),
+    gaugeLength: num(25, 100),
+    diameter: num(6, 20),
+  });
   const [running, setRunning] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [mode, setMode] = useState<Mode>('load');
-  const [showTrue, setShowTrue] = useState(false);
-  const [showEnergy, setShowEnergy] = useState(true);
+  const [showTrue, setShowTrue] = useShared('true', false, bool);
+  const [showEnergy, setShowEnergy] = useShared('energy', true, bool);
   const [overlays, setOverlays] = useState<Overlay[]>([]);
 
-  const testRef = useRef<TensileTest>(createTest(DEFAULT_PARAMS));
+  // Built once from the starting specimen (a useRef argument would rebuild it on every render)
+  const [initialTest] = useState(() => createTest(params));
+  const testRef = useRef<TensileTest>(initialTest);
   const [telemetry, setTelemetry] = useState<Telemetry>(() => readTelemetry(testRef.current, 0));
 
   // A full run in the background fixes the chart axes and the machine drawing before the test starts.

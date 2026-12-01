@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedRef } from '../../components/share';
+import { bool, num, oneOf, orNone } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { XYChart, type XYMarker, type XYSeries } from '../../components/XYChart';
 import { clamp, syncCanvasSize } from '../../engine/math';
@@ -176,24 +178,24 @@ function blackbodyLook(T: number): { css: string; solid: string; glow: number } 
 }
 
 export function PhotoelectricBlackbodyLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<Scenario>('photo');
+  const [scenario, setScenario] = useShared<Scenario>('scenario', 'photo', oneOf(['photo', 'blackbody']));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [, setTick] = useState(0);
 
   // Photoelectric
-  const [metalId, setMetalId] = useState('na');
-  const [lambdaNm, setLambdaNm] = useState(404.7);
-  const [logPower, setLogPower] = useState(-5);
-  const [sqrtMode, setSqrtMode] = useState(false);
-  const [showTheory, setShowTheory] = useState(true);
+  const [metalId, setMetalId] = useShared('metal', 'na', oneOf(METALS.map((m) => m.id)));
+  const [lambdaNm, setLambdaNm] = useShared('lambda', 404.7, num(200, 700));
+  const [logPower, setLogPower] = useShared('logP', -5, num(-8, -4));
+  const [sqrtMode, setSqrtMode] = useShared('sqrt', false, bool);
+  const [showTheory, setShowTheory] = useShared('theory', true, bool);
   const [millikan, setMillikan] = useState<MillikanPoint[]>([]);
   // Blackbody
-  const [logT, setLogT] = useState(Math.log10(5772));
-  const [presetId, setPresetId] = useState<string | null>('sun');
-  const [showRJ, setShowRJ] = useState(true);
-  const [showWien, setShowWien] = useState(false);
-  const [logY, setLogY] = useState(false);
+  const [logT, setLogT] = useShared('logT', Math.log10(5772), num(Math.log10(T_MIN), Math.log10(T_MAX)));
+  const [presetId, setPresetId] = useShared<string | null>('source', 'sun', orNone(oneOf(BLACKBODY_PRESETS.map((p) => p.id))));
+  const [showRJ, setShowRJ] = useShared('rj', true, bool);
+  const [showWien, setShowWien] = useShared('wien', false, bool);
+  const [logY, setLogY] = useShared('logY', false, bool);
   const [pinned, setPinned] = useState<PinnedCurve[]>([]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -208,8 +210,10 @@ export function PhotoelectricBlackbodyLab({ meta }: { meta: SimulationEntry }) {
   const look = useMemo(() => blackbodyLook(T), [T]);
   const preset = BLACKBODY_PRESETS.find((p) => p.id === presetId) ?? null;
 
+  // The voltage lives in rt (see setVoltage); a link sets where it starts
+  const initialV = useSharedRef<number>('V', 0, num(-5, 1), (): number => rt.V);
   const [rt] = useState(() => ({
-    V: 0,
+    V: initialV,
     electrons: [] as Electron[],
     photons: [] as number[],
     eAcc: 0,

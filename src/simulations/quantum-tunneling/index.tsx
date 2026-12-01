@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LabShell } from '../../components/LabShell';
 import { LivePlot } from '../../components/LivePlot';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { RingBuffer } from '../../engine/ringBuffer';
 import { syncCanvasSize } from '../../engine/math';
@@ -104,17 +106,26 @@ function ToggleButton({ on, onClick, label }: { on: boolean; onClick: () => void
 }
 
 export function QuantumTunnelingLab({ meta }: { meta: SimulationEntry }) {
-  const [params, setParams] = useState<QuantumParams>(PRESETS[1].params);
-  const [presetId, setPresetId] = useState<PresetId>('tunnel');
-  const [phaseColors, setPhaseColors] = useState(true);
-  const [showReIm, setShowReIm] = useState(false);
-  const [showClassical, setShowClassical] = useState(true);
+  const [params, setParams] = useSharedObject<QuantumParams>(PRESETS[1].params, {
+    kind: oneOf(['free', 'barrier', 'double']),
+    E0: num(0.5, 15),
+    sigma0: num(0.3, 3),
+    V0: num(-10, 15),
+    width: num(0.05, 2),
+    gap: num(0.2, 3),
+  });
+  const [presetId, setPresetId] = useShared<PresetId>('preset', 'tunnel', oneOf(PRESETS.map((pr) => pr.id)));
+  const [phaseColors, setPhaseColors] = useShared('phase', true, bool);
+  const [showReIm, setShowReIm] = useShared('reim', false, bool);
+  const [showClassical, setShowClassical] = useShared('classical', true, bool);
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const paramsRef = useRef(params);
-  const labRef = useRef<QLab>(freshLab(PRESETS[1].params));
+  // Built once from the starting setup (a useRef argument would rebuild it on every render)
+  const [initialLab] = useState(() => freshLab(params));
+  const labRef = useRef<QLab>(initialLab);
   const runningRef = useRef(running);
   runningRef.current = running;
   const speedRef = useRef(speed);

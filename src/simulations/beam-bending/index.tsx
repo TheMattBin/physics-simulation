@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { AlertTriangle, Lock, Unlock } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf, orNone } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { clamp, syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
@@ -180,11 +182,22 @@ interface Telemetry {
 }
 
 export function BeamBendingLab({ meta }: { meta: SimulationEntry }) {
-  const [presetId, setPresetId] = useState<PresetId | null>('girder');
-  const [params, setParams] = useState<BeamParams>(PRESETS[0].params);
-  const [mode, setMode] = useState<StressFieldMode>('utilization');
-  const [cutFrac, setCutFrac] = useState(0.5);
-  const [locked, setLocked] = useState(false);
+  const [presetId, setPresetId] = useShared<PresetId | null>('preset', 'girder', orNone(oneOf(PRESETS.map((pr) => pr.id))));
+  const [params, setParams] = useSharedObject<BeamParams>(PRESETS[0].params, {
+    support: oneOf(['simply-supported', 'cantilever', 'overhanging']),
+    section: oneOf(['i-beam', 'rectangular', 'hollow-box', 'circular-pipe']),
+    material: oneOf(['steel-a36', 'al-6061', 'ti-6al4v', 'timber']),
+    length: num(2, 12),
+    depthMm: num(100, 600),
+    pointLoadKN: num(0, 200),
+    loadPos: num(0, 1),
+    udlKNm: num(0, 40),
+    supportBFrac: num(0.5, 0.95),
+    selfWeight: bool,
+  });
+  const [mode, setMode] = useShared<StressFieldMode>('view', 'utilization', oneOf(['utilization', 'bending', 'shear']));
+  const [cutFrac, setCutFrac] = useShared('cut', 0.5, num(0, 1));
+  const [locked, setLocked] = useShared('locked', false, bool);
   const [running, setRunning] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [telemetry, setTelemetry] = useState<Telemetry>(() => ({

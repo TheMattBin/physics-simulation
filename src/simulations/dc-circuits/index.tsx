@@ -3,6 +3,8 @@ import { ArrowLeftRight, Eraser, ListPlus, MousePointer2, Trash2 } from 'lucide-
 import { LabShell } from '../../components/LabShell';
 import { LivePlot } from '../../components/LivePlot';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, formatNumber, num, oneOf, type Field } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { XYChart, type XYSeries } from '../../components/XYChart';
 import { RingBuffer } from '../../engine/ringBuffer';
@@ -93,6 +95,75 @@ function newPart(kind: PartKind, n1: number, n2: number, id: number): Part {
   return { id, kind, a, b, value: 0, ...DEFAULTS[kind] };
 }
 
+// ---------------- Share links ----------------
+
+/** One letter per part kind in a share link. */
+const KIND_CODE: Record<PartKind, string> = {
+  wire: 'w',
+  resistor: 'r',
+  bulb: 'l',
+  battery: 'b',
+  capacitor: 'c',
+  switch: 's',
+  ammeter: 'a',
+  voltmeter: 'v',
+};
+const KIND_OF = new Map(Object.entries(KIND_CODE).map(([kind, code]) => [code, kind as PartKind]));
+
+/** Each kind's value range: its editor slider's (resistors 1 Ω–1 MΩ, capacitors 1 µF–10 mF, …). */
+const VALUE_RANGE: Partial<Record<PartKind, [number, number]>> = {
+  resistor: [1, 1e6],
+  bulb: [1, 1e3],
+  capacitor: [1e-6, 1e-2],
+  battery: [0.5, 24],
+};
+
+const MAX_SHARED_PARTS = 120;
+
+/**
+ * A breadboard circuit in a share link: parts joined by "*", each "id_kind_a_b_value", plus
+ * "_r" for a battery's internal resistance and "_1"/"_0" for a switch. Only characters a query
+ * string leaves unescaped, so a link stays short. Part ids are kept (a preset's initial
+ * capacitor charges are keyed by them). Every part must join two neighbouring breadboard
+ * nodes, at most one part per edge, with its value inside its slider's range.
+ */
+const CIRCUIT_FIELD: Field<Part[]> = {
+  parse(raw) {
+    const items = raw.split('*');
+    if (raw === '' || items.length > MAX_SHARED_PARTS) return raw === '' ? [] : undefined;
+    const parts: Part[] = [];
+    const ids = new Set<number>();
+    const edges = new Set<number>();
+    for (const item of items) {
+      const f = item.split('_');
+      const kind = KIND_OF.get(f[1]);
+      const [id, a, b] = [f[0], f[2], f[3]].map(Number);
+      const value = Number(f[4]);
+      if (!kind || ![id, a, b].every(Number.isInteger) || !Number.isFinite(value)) return undefined;
+      if (id < 1 || ids.has(id) || a < 0 || b < 0 || a >= N_NODES || b >= N_NODES) return undefined;
+      const adjacent = Math.abs(a - b) === COLS || (Math.abs(a - b) === 1 && Math.floor(a / COLS) === Math.floor(b / COLS));
+      if (!adjacent || edges.has(edgeKey(a, b))) return undefined;
+      ids.add(id);
+      edges.add(edgeKey(a, b));
+      const range = VALUE_RANGE[kind];
+      const part: Part = { id, kind, a, b, value: range ? Math.min(range[1], Math.max(range[0], value)) : 0 };
+      if (kind === 'battery') part.r = Math.min(5, Math.max(0, Number(f[5]) || 0));
+      if (kind === 'switch') part.closed = f[5] === '1';
+      parts.push(part);
+    }
+    return parts;
+  },
+  format: (parts) =>
+    parts
+      .map((p) => {
+        const fields = [p.id, KIND_CODE[p.kind], p.a, p.b, formatNumber(p.value)];
+        if (p.kind === 'battery') fields.push(formatNumber(p.r ?? 0));
+        if (p.kind === 'switch') fields.push(p.closed ? 1 : 0);
+        return fields.join('_');
+      })
+      .join('*'),
+};
+
 function partName(p: Part): string {
   if (p.kind === 'resistor' || p.kind === 'bulb') return `${KIND_NAME[p.kind]} ${siShort(p.value, 'Ω')}`;
   if (p.kind === 'battery') return `Battery ${siShort(p.value, 'V')}`;
@@ -140,27 +211,38 @@ interface RcUi {
 const HOLD_TAUS = 5;
 
 export function DcCircuitsLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<Scenario>('builder');
+  const [scenario, setScenario] = useShared<Scenario>('scenario', 'builder', oneOf(['builder', 'rc', 'cell']));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [tick, setTick] = useState(0);
 
   // ---------------- Builder state ----------------
-  const [parts, setParts] = useState<Part[]>(() => PRESETS[0].parts.map((p) => ({ ...p })));
-  const [presetId, setPresetId] = useState(PRESETS[0].id);
+  const [parts, setParts] = useShared<Part[]>('circuit', PRESETS[0].parts, CIRCUIT_FIELD);
+  const [presetId, setPresetId] = useShared('preset', PRESETS[0].id, oneOf([...PRESETS.map((p) => p.id), 'custom']));
   const [tool, setTool] = useState<Tool>('select');
   const [selPart, setSelPart] = useState<number | null>(null);
   const [selNode, setSelNode] = useState<number | null>(null);
-  const [showReadings, setShowReadings] = useState(true);
+  const [showReadings, setShowReadings] = useShared('readings', true, bool);
   const an = useMemo(() => analyzeCircuit(parts, N_NODES), [parts]);
 
   // ---------------- RC & cell state ----------------
-  const [rc, setRc] = useState<RcUi>({ preset: 'class', emf: 6, R: 10_000, C: 470e-6, steps: 4 });
-  const [rcMode, setRcMode] = useState<RcMode>('charge');
-  const [cellId, setCellId] = useState('aa');
-  const [loadX, setLoadX] = useState(Math.log10(5));
+  const [rc, setRc] = useSharedObject<RcUi>(
+    { preset: 'class', emf: 6, R: 10_000, C: 470e-6, steps: 4 },
+    {
+      preset: oneOf([...RC_PRESETS.map((p) => p.id), 'custom']),
+      emf: num(1, 12),
+      // The log sliders' 10 Ω … 1 MΩ and 10 µF … 1 F
+      R: num(10, 1e6),
+      C: num(1e-5, 1),
+      steps: num(2, 10, { int: true }),
+    },
+    'rc',
+  );
+  const [rcMode, setRcMode] = useShared<RcMode>('rcMode', 'charge', oneOf(['charge', 'discharge', 'staircase']));
+  const [cellId, setCellId] = useShared('cell', 'aa', oneOf(CELLS.map((c) => c.id)));
+  const [loadX, setLoadX] = useShared('loadX', Math.log10(5), num(-1.7, 2.7));
   const [readings, setReadings] = useState<{ I: number; V: number; R: number }[]>([]);
-  const [scatter, setScatter] = useState(true);
+  const [scatter, setScatter] = useShared('scatter', true, bool);
   const cell = CELLS.find((c) => c.id === cellId) ?? CELLS[0];
   const Rload = cell.r * Math.pow(10, loadX);
 
@@ -176,32 +258,39 @@ export function DcCircuitsLab({ meta }: { meta: SimulationEntry }) {
   const speedRef = useRef(speed);
   speedRef.current = speed;
 
-  const [rt] = useState(() => ({
-    t: 0,
-    capV: new Map<number, number>(Object.entries(PRESETS[0].charge ?? {}).map(([k, v]) => [Number(k), v])),
-    initCharge: (PRESETS[0].charge ?? {}) as Record<number, number>,
-    phase: new Map<number, number>(),
-    work: 0,
-    u0: 0,
-    sol: null as CircuitSolution | null,
-    solAn: null as CircuitAnalysis | null,
-    nextId: 1000,
-    scopeId: -1,
-    scopeV: new RingBuffer<number>(360),
-    scopeI: new RingBuffer<number>(360),
-    scopeT: new RingBuffer<number>(360),
-    frame: 0,
-    drag: null as null | { tool: Tool; last: number },
-    hover: null as null | { x: number; y: number; edge: [number, number] | null; node: number | null },
-    // RC
-    rc: { v: 0, work: 0, heat: 0 } as RcState,
-    rcT: 0,
-    rcStart: { v: 0, work: 0, heat: 0 } as RcState,
-    rcLog: [] as { t: number; v: number; vr: number }[],
-    rcPhase: 0,
-    // cell
-    cellPhase: 0,
-  }));
+  // A preset's initial capacitor charges apply to its parts (a shared circuit keeps their ids);
+  // new parts get ids above every shared one
+  const [rt] = useState(() => {
+    const charge = PRESETS.find((p) => p.id === presetId)?.charge ?? {};
+    return {
+      t: 0,
+      capV: new Map<number, number>(
+        parts.filter((p) => p.kind === 'capacitor').map((p) => [p.id, charge[p.id] ?? 0]),
+      ),
+      initCharge: charge as Record<number, number>,
+      phase: new Map<number, number>(),
+      work: 0,
+      u0: 0,
+      sol: null as CircuitSolution | null,
+      solAn: null as CircuitAnalysis | null,
+      nextId: Math.max(1000, ...parts.map((p) => p.id + 1)),
+      scopeId: -1,
+      scopeV: new RingBuffer<number>(360),
+      scopeI: new RingBuffer<number>(360),
+      scopeT: new RingBuffer<number>(360),
+      frame: 0,
+      drag: null as null | { tool: Tool; last: number },
+      hover: null as null | { x: number; y: number; edge: [number, number] | null; node: number | null },
+      // RC
+      rc: { v: 0, work: 0, heat: 0 } as RcState,
+      rcT: 0,
+      rcStart: { v: 0, work: 0, heat: 0 } as RcState,
+      rcLog: [] as { t: number; v: number; vr: number }[],
+      rcPhase: 0,
+      // cell
+      cellPhase: 0,
+    };
+  });
 
   // Speed scale for the moving charges: the largest current this circuit could plausibly carry
   const iRef = useMemo(() => {

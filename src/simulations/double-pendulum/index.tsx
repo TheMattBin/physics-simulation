@@ -3,6 +3,8 @@ import { LabShell } from '../../components/LabShell';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { MetricCard } from '../../components/MetricCard';
 import { LivePlot } from '../../components/LivePlot';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num } from '../../engine/share';
 import { RingBuffer } from '../../engine/ringBuffer';
 import { syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
@@ -28,13 +30,19 @@ const DEFAULT_PARAMS: DoublePendulumParams = {
 };
 
 export function DoublePendulumLab({ meta }: { meta: SimulationEntry }) {
-  const [params, setParams] = useState<DoublePendulumParams>(DEFAULT_PARAMS);
-  const [initDeg1, setInitDeg1] = useState(125);
-  const [initDeg2, setInitDeg2] = useState(150);
+  const [params, setParams] = useSharedObject<DoublePendulumParams>(DEFAULT_PARAMS, {
+    m1: num(0.5, 4),
+    m2: num(0.5, 4),
+    l1: num(0.6, 2),
+    g: num(1.62, 24.79),
+    damping: num(0, 0.4),
+  });
+  const [initDeg1, setInitDeg1] = useShared('theta1', 125, num(-175, 175));
+  const [initDeg2, setInitDeg2] = useShared('theta2', 150, num(-175, 175));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
-  const [showTwin, setShowTwin] = useState(true);
-  const [showVectors, setShowVectors] = useState(false);
+  const [showTwin, setShowTwin] = useShared('twin', true, bool);
+  const [showVectors, setShowVectors] = useShared('vectors', false, bool);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const paramsRef = useRef(params);
@@ -48,16 +56,17 @@ export function DoublePendulumLab({ meta }: { meta: SimulationEntry }) {
   const showVectorsRef = useRef(showVectors);
   showVectorsRef.current = showVectors;
 
+  // Released from the initial angles (a share link's, or the defaults)
   const primaryRef = useRef<DoublePendulumState>({
-    theta1: (125 * Math.PI) / 180,
+    theta1: (initDeg1 * Math.PI) / 180,
     omega1: 0,
-    theta2: (150 * Math.PI) / 180,
+    theta2: (initDeg2 * Math.PI) / 180,
     omega2: 0,
   });
   const twinRef = useRef<DoublePendulumState>({
-    theta1: (125 * Math.PI) / 180 + 0.001,
+    theta1: (initDeg1 * Math.PI) / 180 + 0.001,
     omega1: 0,
-    theta2: (150 * Math.PI) / 180,
+    theta2: (initDeg2 * Math.PI) / 180,
     omega2: 0,
   });
 

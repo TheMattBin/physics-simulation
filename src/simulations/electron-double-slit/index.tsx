@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Eraser } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf, orNone } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
@@ -66,10 +68,18 @@ interface Telemetry {
 }
 
 export function ElectronDoubleSlitLab({ meta }: { meta: SimulationEntry }) {
-  const [presetId, setPresetId] = useState<PresetId | null>('double');
-  const [params, setParams] = useState<SlitParams>(BACH);
-  const [rate, setRate] = useState(40);
-  const [showTheory, setShowTheory] = useState(false);
+  const [presetId, setPresetId] = useShared<PresetId | null>('preset', 'double', orNone(oneOf(PRESETS.map((pr) => pr.id))));
+  // The screen distance comes from the presets (no slider)
+  const [params, setParams] = useSharedObject<SlitParams>(BACH, {
+    energy: num(20, 100000),
+    mode: oneOf(['both', 'left', 'right']),
+    which: num(0, 1),
+    width: num(20, 300),
+    separation: num(60, 2000),
+    distance: num(8000, 0.24e9),
+  });
+  const [rate, setRate] = useShared('rate', 40, num(1, 3000));
+  const [showTheory, setShowTheory] = useShared('theory', false, bool);
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 

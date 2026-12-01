@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { Square, Volume2 } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { num, oneOf } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { XYChart, stickSeries } from '../../components/XYChart';
 import { clamp, syncCanvasSize } from '../../engine/math';
@@ -126,21 +128,54 @@ function noteText(f: number): string {
 }
 
 export function SoundWavesLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<Scenario>('string');
+  const [scenario, setScenario] = useShared<Scenario>('scenario', 'string', oneOf(['string', 'pipe', 'fourier', 'doppler']));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [, setTick] = useState(0);
   const [playing, setPlaying] = useState(false);
 
-  const [str, setStr] = useState<StringUi>(STRING_DEFAULT);
-  const [pipe, setPipe] = useState<PipeUi>(PIPE_PRESETS[0].ui);
-  const [pipePreset, setPipePreset] = useState('flute');
-  const [fmode, setFmode] = useState<FourierMode>('synthesis');
-  const [wave, setWave] = useState<Waveform>('square');
-  const [nHarm, setNHarm] = useState(9);
-  const [fTone, setFTone] = useState(220);
-  const [beat, setBeat] = useState({ f1: 440, f2: 443 });
-  const [dop, setDop] = useState<DopplerUi>({ preset: 'racecar', ...DOPPLER_PRESETS[1].ui });
+  const [str, setStr] = useSharedObject<StringUi>(
+    STRING_DEFAULT,
+    {
+      preset: oneOf(STRING_PRESETS.map((p) => p.id)),
+      excitation: oneOf(['pluck', 'strike', 'mode']),
+      at: num(0.04, 0.96),
+      mode: num(1, 8, { int: true }),
+      // Each preset's slider spans 0.5–1.6 × its own tension; these bounds span them all
+      T: num(25, 1150),
+      fret: num(0, 12, { int: true }),
+    },
+    'string',
+  );
+  const [pipe, setPipe] = useSharedObject<PipeUi>(
+    PIPE_PRESETS[0].ui,
+    {
+      kind: oneOf(['open', 'closed']),
+      L: num(0.1, 2.7),
+      radiusCm: num(0.3, 6),
+      tempC: num(-10, 40),
+      n: num(1, 5, { int: true }),
+    },
+    'pipe',
+  );
+  const [pipePreset, setPipePreset] = useShared('pipePreset', 'flute', oneOf([...PIPE_PRESETS.map((p) => p.id), 'custom']));
+  const [fmode, setFmode] = useShared<FourierMode>('fourier', 'synthesis', oneOf(['synthesis', 'beats']));
+  const [wave, setWave] = useShared<Waveform>('wave', 'square', oneOf(['square', 'sawtooth', 'triangle']));
+  const [nHarm, setNHarm] = useShared('harmonics', 9, num(1, 60, { int: true }));
+  const [fTone, setFTone] = useShared('pitch', 220, num(110, 880));
+  const [beat, setBeat] = useSharedObject({ f1: 440, f2: 443 }, { f1: num(200, 600), f2: num(200, 600) }, 'beat');
+  const [dop, setDop] = useSharedObject<DopplerUi>(
+    { preset: 'racecar', ...DOPPLER_PRESETS[1].ui },
+    {
+      preset: oneOf([...DOPPLER_PRESETS.map((p) => p.id), 'custom']),
+      mach: num(0.02, 2.5),
+      f0: num(100, 1000),
+      // The observer's drag bounds
+      dist: num(5, -SCENE.yMin - 30),
+      xo: num(SCENE.xMin + 30, SCENE.xMax - 30),
+    },
+    'doppler',
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const runningRef = useRef(running);

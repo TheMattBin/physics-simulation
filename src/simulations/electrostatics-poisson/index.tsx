@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { LabShell } from '../../components/LabShell';
 import { LivePlot } from '../../components/LivePlot';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, json, num, oneOf, type Field } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { clamp, syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
@@ -28,6 +30,38 @@ import {
   type ShieldingSubmode,
   type TestProbeParticle,
 } from './physics';
+
+/** Keeps the shielding scenario's external charge outside the cage's outer wall (r > 0.56 m from (−0.35, 0)). */
+function outsideCage(x: number, y: number): [number, number] {
+  const dx = x - -0.35;
+  const r = Math.hypot(dx, y);
+  if (r >= 0.58) return [x, y];
+  const scale = 0.58 / Math.max(1e-4, r);
+  return [-0.35 + dx * scale, y * scale];
+}
+
+const MAX_SHARED_CHARGES = 8;
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/** Free charges in a share link as [[x, y, λ], …] (m, m, nC/m), each kept inside the drag bounds. */
+const CHARGES_FIELD: Field<PointCharge2D[]> = {
+  parse(raw) {
+    const list = json((v) => (Array.isArray(v) ? v : undefined)).parse(raw);
+    if (!list || list.length === 0 || list.length > MAX_SHARED_CHARGES) return undefined;
+    const xs = num(-DOMAIN_HALF_X + 0.14, DOMAIN_HALF_X - 0.14);
+    const ys = num(-DOMAIN_HALF_Y + 0.14, DOMAIN_HALF_Y - 0.14);
+    const qs = num(-3.5, 3.5);
+    const charges: PointCharge2D[] = [];
+    for (const [i, item] of list.entries()) {
+      if (!Array.isArray(item) || item.length !== 3) return undefined;
+      const [x, y, q] = [xs.parse(String(item[0])), ys.parse(String(item[1])), qs.parse(String(item[2]))];
+      if (x === undefined || y === undefined || q === undefined) return undefined;
+      charges.push({ id: i + 1, x, y, qNcPerM: q });
+    }
+    return charges;
+  },
+  format: (charges) => JSON.stringify(charges.map((c) => [round3(c.x), round3(c.y), round3(c.qNcPerM)])),
+};
 
 const CHARGE_PRESETS: { id: string; label: string; charges: PointCharge2D[] }[] = [
   {
@@ -59,43 +93,60 @@ const CHARGE_PRESETS: { id: string; label: string; charges: PointCharge2D[] }[] 
 ];
 
 export function ElectrostaticsPoissonLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<ElectrostaticsScenario>('charges');
+  const [scenario, setScenario] = useShared<ElectrostaticsScenario>(
+    'scenario',
+    'charges',
+    oneOf(['charges', 'capacitor', 'image-charge', 'shielding']),
+  );
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 
   // Visual overlays
-  const [showEquipotentials, setShowEquipotentials] = useState(true);
-  const [showFieldLines, setShowFieldLines] = useState(true);
-  const [showVectors, setShowVectors] = useState(false);
+  const [showEquipotentials, setShowEquipotentials] = useShared('equipotentials', true, bool);
+  const [showFieldLines, setShowFieldLines] = useShared('lines', true, bool);
+  const [showVectors, setShowVectors] = useShared('vectors', false, bool);
 
   // 1. Free charges state
-  const [charges, setCharges] = useState<PointCharge2D[]>(CHARGE_PRESETS[0].charges);
+  const [charges, setCharges] = useShared<PointCharge2D[]>('charges', CHARGE_PRESETS[0].charges, CHARGES_FIELD);
 
   // 2. Capacitor state
-  const [capCfg, setCapCfg] = useState<CapacitorConfig>({
-    voltageDiffV: 20.0,
-    plateGapM: 0.45,
-    plateLengthM: 1.8,
-    dielectricEpsR: 3.5,
-    slabInsertion: 0.5,
-  });
+  const [capCfg, setCapCfg] = useSharedObject<CapacitorConfig>(
+    { voltageDiffV: 20.0, plateGapM: 0.45, plateLengthM: 1.8, dielectricEpsR: 3.5, slabInsertion: 0.5 },
+    {
+      voltageDiffV: num(6, 40),
+      plateGapM: num(0.25, 0.85),
+      dielectricEpsR: num(1, 7.5),
+      slabInsertion: num(0, 1),
+    },
+    'cap',
+  );
 
   // 3. Method-of-Images state
-  const [imgCfg, setImgCfg] = useState<ImageChargeConfig>({
-    chargeX: 0.15,
-    chargeY: 0.0,
-    qNcPerM: 1.5,
-    showGhostImage: true,
-  });
+  const [imgCfg, setImgCfg] = useSharedObject<ImageChargeConfig>(
+    { chargeX: 0.15, chargeY: 0.0, qNcPerM: 1.5, showGhostImage: true },
+    {
+      // The drag bounds
+      chargeX: num(IMAGE_WALL_X + 0.2, IMAGE_WALL_X + 1.6),
+      chargeY: num(-0.68, 0.68),
+      qNcPerM: num(0.5, 3.5),
+      showGhostImage: bool,
+    },
+    'img',
+  );
 
   // 4. Shielding / Lightning-rod state
-  const [shCfg, setShCfg] = useState<ShieldingConfig>({
-    submode: 'cage-closed',
-    extChargeX: 0.55,
-    extChargeY: 0.0,
-    extChargeNcPerM: 2.2,
-    overheadPlateV: 40.0,
-  });
+  // The external charge's position is pushed outside the cage on mount (outsideCage)
+  const [shCfg, setShCfg] = useSharedObject<ShieldingConfig>(
+    { submode: 'cage-closed', extChargeX: 0.55, extChargeY: 0.0, extChargeNcPerM: 2.2, overheadPlateV: 40.0 },
+    {
+      submode: oneOf(['cage-closed', 'cage-gap', 'lightning-rod']),
+      extChargeX: num(-DOMAIN_HALF_X + 0.14, DOMAIN_HALF_X - 0.14),
+      extChargeY: num(-DOMAIN_HALF_Y + 0.14, DOMAIN_HALF_Y - 0.14),
+      extChargeNcPerM: num(-3.5, 3.5),
+      overheadPlateV: num(12, 60),
+    },
+    'shield',
+  );
 
   const [telemetryTick, setTelemetryTick] = useState(0);
 
@@ -156,8 +207,15 @@ export function ElectrostaticsPoissonLab({ meta }: { meta: SimulationEntry }) {
     [],
   );
 
-  // Initial full Poisson solve on mount
+  // Initial full Poisson solve on mount (from a share link's setup, the external charge moved
+  // out of the cage like a drag would)
   useEffect(() => {
+    const sh = shCfgRef.current;
+    const [cx, cy] = outsideCage(sh.extChargeX, sh.extChargeY);
+    if (cx !== sh.extChargeX || cy !== sh.extChargeY) {
+      shCfgRef.current = { ...sh, extChargeX: cx, extChargeY: cy };
+      setShCfg(shCfgRef.current);
+    }
     rebuildAndConverge(
       scenarioRef.current,
       chargesRef.current,
@@ -167,7 +225,7 @@ export function ElectrostaticsPoissonLab({ meta }: { meta: SimulationEntry }) {
       320,
       true,
     );
-  }, [rebuildAndConverge]);
+  }, [rebuildAndConverge, setShCfg]);
 
   const spawnTestCharge = useCallback(() => {
     const g = runtimeRef.current.grid;
@@ -325,17 +383,7 @@ export function ElectrostaticsPoissonLab({ meta }: { meta: SimulationEntry }) {
         imgCfgRef.current = next;
         rebuildAndConverge(sc, chargesRef.current, capCfgRef.current, next, shCfgRef.current, 90);
       } else {
-        // Keep external charge outside Faraday cage outer wall (r > 0.56 m from (-0.35, 0))
-        let cx = wx;
-        let cy = wy;
-        const dx = cx - -0.35;
-        const dy = cy;
-        const r = Math.hypot(dx, dy);
-        if (r < 0.58) {
-          const scale = 0.58 / Math.max(1e-4, r);
-          cx = -0.35 + dx * scale;
-          cy = dy * scale;
-        }
+        const [cx, cy] = outsideCage(wx, wy);
         const next = { ...shCfgRef.current, extChargeX: cx, extChargeY: cy };
         setShCfg(next);
         shCfgRef.current = next;

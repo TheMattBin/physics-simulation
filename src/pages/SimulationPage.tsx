@@ -1,8 +1,9 @@
 import { Suspense } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, LoaderCircle } from 'lucide-react';
 import { getSimulationById } from '../simulations/registry';
 import { LabErrorBoundary } from '../components/LabErrorBoundary';
+import { ShareProvider } from '../components/share';
 
 function LabLoading({ title }: { title: string }) {
   return (
@@ -19,6 +20,7 @@ function LabLoading({ title }: { title: string }) {
 
 export function SimulationPage() {
   const { id } = useParams<{ id: string }>();
+  const { search } = useLocation();
   const entry = id ? getSimulationById(id) : undefined;
 
   if (!entry || !entry.component) {
@@ -40,12 +42,15 @@ export function SimulationPage() {
   }
 
   const SimComponent = entry.component;
-  // Keyed by lab so moving between labs clears a previous lab's error state.
+  // Keyed by lab and setup query: moving between labs clears a previous lab's error state, and
+  // opening a share link while its lab is already open starts the lab again from that setup.
   return (
-    <LabErrorBoundary key={entry.id} title={entry.title}>
-      <Suspense fallback={<LabLoading title={entry.title} />}>
-        <SimComponent meta={entry} />
-      </Suspense>
+    <LabErrorBoundary key={`${entry.id}${search}`} title={entry.title}>
+      <ShareProvider search={search}>
+        <Suspense fallback={<LabLoading title={entry.title} />}>
+          <SimComponent meta={entry} />
+        </Suspense>
+      </ShareProvider>
     </LabErrorBoundary>
   );
 }

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { XYChart, stickSeries } from '../../components/XYChart';
 import { clamp, syncCanvasSize } from '../../engine/math';
@@ -109,16 +111,17 @@ function datingReach(grams: number, T: number, bgRate: number): number {
 }
 
 export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<Scenario>('halflife');
+  const [scenario, setScenario] = useShared<Scenario>('scenario', 'halflife', oneOf(['halflife', 'chain', 'dating']));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [tick, setTick] = useState(0);
 
   // half-life
-  const [isoId, setIsoId] = useState('rn220');
-  const [n0, setN0] = useState(900);
-  const [eff, setEff] = useState(0.4);
-  const [background, setBackground] = useState(true);
+  const [isoId, setIsoId] = useShared('isotope', 'rn220', oneOf(ISOTOPES.map((i) => i.id)));
+  const [n0, setN0] = useShared('n0', 900, num(100, 2500, { int: true }));
+  const [eff, setEff] = useShared('eff', 0.4, num(0.05, 1));
+  const [background, setBackground] = useShared('bg', true, bool);
+  // Geiger clicks are not shared: a link shouldn't open with sound on
   const [sound, setSound] = useState(false);
   const iso = ISOTOPES.find((i) => i.id === isoId) ?? ISOTOPES[0];
   const lambda = decayConstant(iso.halfLife);
@@ -127,9 +130,10 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
   const binWidth = iso.halfLife / 4;
 
   // chains
-  const [chainId, setChainId] = useState<ChainId>('tc');
-  const [custom, setCustom] = useState({ ta: 10, tb: 1 });
-  const [autoElute, setAutoElute] = useState(false);
+  const [chainId, setChainId] = useShared<ChainId>('chain', 'tc', oneOf(['tc', 'sry', 'custom', 'u238']));
+  // Half-lives in hours (the log sliders' 10^−1 … 10^3)
+  const [custom, setCustom] = useSharedObject({ ta: 10, tb: 1 }, { ta: num(0.1, 1000), tb: num(0.1, 1000) }, 'custom');
+  const [autoElute, setAutoElute] = useShared('autoElute', false, bool);
   const spec: ChainSpec = useMemo(
     () => (chainId === 'tc' ? TC_GENERATOR : chainId === 'sry' ? SR_Y : chainId === 'u238' ? U238_SERIES : customChain(custom.ta * HOUR, custom.tb * HOUR)),
     [chainId, custom.ta, custom.tb],
@@ -137,12 +141,14 @@ export function RadioactiveDecayLab({ meta }: { meta: SimulationEntry }) {
   const W = chainId === 'u238' ? 0 : chainWindow(spec);
 
   // dating
-  const [datingId, setDatingId] = useState('charcoal');
-  const [age, setAge] = useState(4500);
-  const [grams, setGrams] = useState(5);
-  const [countH, setCountH] = useState(24);
-  const [bgCpm, setBgCpm] = useState(1);
-  const [hidden, setHidden] = useState(false);
+  // A shared mystery sample keeps its (hidden) age, so a whole class dates the same sample;
+  // the age is readable in the link, so the blind test is on trust
+  const [datingId, setDatingId] = useShared('sample', 'charcoal', oneOf([...DATING_PRESETS.map((p) => p.id), 'custom']));
+  const [age, setAge] = useShared('age', 4500, num(0, 60_000));
+  const [grams, setGrams] = useShared('grams', 5, num(0.1, 20));
+  const [countH, setCountH] = useShared('countH', 24, num(1 / 6, 168));
+  const [bgCpm, setBgCpm] = useShared('bgCpm', 1, num(0.1, 10));
+  const [hidden, setHidden] = useShared('hidden', false, bool);
   const [measurements, setMeasurements] = useState<(DatingResult & { T: number; G: number; B: number; grams: number })[]>([]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

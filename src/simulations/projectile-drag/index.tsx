@@ -3,6 +3,8 @@ import { Rocket } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf } from '../../engine/share';
 import { LivePlot } from '../../components/LivePlot';
 import { RingBuffer } from '../../engine/ringBuffer';
 import { syncCanvasSize } from '../../engine/math';
@@ -42,10 +44,24 @@ function terminalLine(p: ProjectileParams): number {
 }
 
 export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
-  const [params, setParams] = useState<ProjectileParams>(DEFAULT_PARAMS);
-  const [activePreset, setActivePreset] = useState('baseball');
-  const [showVectors, setShowVectors] = useState(true);
-  const [showSweep, setShowSweep] = useState(false);
+  const [params, setParams] = useSharedObject<ProjectileParams>(DEFAULT_PARAMS, {
+    v0: num(10, 90),
+    angleDeg: num(5, 85),
+    windSpeed: num(-25, 25),
+    airDensity: num(0, 2.5),
+    cd: num(0.05, 1.2),
+    gravity: num(1.62, 24.79),
+    // Set by the projectile presets (no sliders); bounds span them with room to spare
+    mass: num(0.001, 10),
+    radius: num(0.005, 0.2),
+  });
+  const [activePreset, setActivePreset] = useShared(
+    'projectile',
+    'baseball',
+    oneOf([...PROJECTILE_PRESETS.map((p) => p.id), 'custom']),
+  );
+  const [showVectors, setShowVectors] = useShared('vectors', true, bool);
+  const [showSweep, setShowSweep] = useShared('sweep', false, bool);
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 
@@ -77,8 +93,9 @@ export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
   const showSweepRef = useRef(showSweep);
   showSweepRef.current = showSweep;
 
-  const dragStateRef = useRef<ProjectileState>(initialProjectileState(DEFAULT_PARAMS));
-  const vacStateRef = useRef<ProjectileState>(initialProjectileState(DEFAULT_PARAMS));
+  // Launched with the starting setup (a share link's, or the defaults)
+  const dragStateRef = useRef<ProjectileState>(initialProjectileState(params));
+  const vacStateRef = useRef<ProjectileState>(initialProjectileState(params));
   const dragTrailRef = useRef<{ x: number; y: number }[]>([]);
   const vacTrailRef = useRef<{ x: number; y: number }[]>([]);
 
@@ -89,9 +106,9 @@ export function ProjectileDragLab({ meta }: { meta: SimulationEntry }) {
 
   const [telemetry, setTelemetry] = useState({
     t: 0,
-    speedNow: DEFAULT_PARAMS.v0,
+    speedNow: params.v0,
     xNow: 0,
-    yNow: DEFAULT_PARAMS.launchHeight,
+    yNow: params.launchHeight,
     plotVersion: 0,
   });
 

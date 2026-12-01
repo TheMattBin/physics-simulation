@@ -3,6 +3,8 @@ import { Flame, Snowflake, Shield, Cpu, Eraser } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared } from '../../components/share';
+import { bool, num, oneOf } from '../../engine/share';
 import { LivePlot } from '../../components/LivePlot';
 import { RingBuffer } from '../../engine/ringBuffer';
 import { clamp, syncCanvasSize } from '../../engine/math';
@@ -57,11 +59,16 @@ function tempToRGB(tempC: number): [number, number, number] {
 const MATERIAL_NAMES = ['Steel', 'Copper (Fast)', 'Glass (Slow)', 'Insulator'];
 
 export function HeatConductionLab({ meta }: { meta: SimulationEntry }) {
-  const [preset, setPreset] = useState<HeatPreset>('dipole');
-  const [brush, setBrush] = useState<HeatBrush>('heat');
-  const [brushSize, setBrushSize] = useState(4);
-  const [diffusivityScale, setDiffusivityScale] = useState(1.0);
-  const [showFlux, setShowFlux] = useState(true);
+  // Painted temperatures and walls are not shared; a link restarts its preset's layout
+  const [preset, setPreset] = useShared<HeatPreset>(
+    'preset',
+    'dipole',
+    oneOf(['dipole', 'bimetallic-race', 'insulated-maze', 'hot-spot']),
+  );
+  const [brush, setBrush] = useShared<HeatBrush>('brush', 'heat', oneOf(['heat', 'cold', 'insulator', 'copper', 'clear']));
+  const [brushSize, setBrushSize] = useShared('brushSize', 4, num(2, 10, { int: true }));
+  const [diffusivityScale, setDiffusivityScale] = useShared('alpha', 1.0, num(0.2, 1.05));
+  const [showFlux, setShowFlux] = useShared('flux', true, bool);
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [probe, setProbe] = useState<{ x: number; y: number; temp: number; mat: string } | null>(
@@ -71,7 +78,15 @@ export function HeatConductionLab({ meta }: { meta: SimulationEntry }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const offscreenRef = useRef<HTMLCanvasElement | null>(null);
   const imgDataRef = useRef<ImageData | null>(null);
-  const simRef = useRef<HeatEquation2D>(new HeatEquation2D());
+  // Built once from the starting setup (a share link's, or the defaults); a useRef argument
+  // would allocate a whole new grid on every render.
+  const [initialSim] = useState(() => {
+    const sim = new HeatEquation2D();
+    if (preset !== 'dipole') sim.loadPreset(preset);
+    sim.diffusivityScale = diffusivityScale;
+    return sim;
+  });
+  const simRef = useRef<HeatEquation2D>(initialSim);
 
   const meanBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));
   const spreadBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));

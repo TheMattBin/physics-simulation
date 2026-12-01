@@ -3,6 +3,8 @@ import { ChevronsLeft, ChevronsRight, TrendingUp } from 'lucide-react';
 import { LabShell } from '../../components/LabShell';
 import { LivePlot, type PlotSeries } from '../../components/LivePlot';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { RingBuffer } from '../../engine/ringBuffer';
 import { syncCanvasSize } from '../../engine/math';
@@ -169,10 +171,20 @@ function ToggleButton({
 }
 
 export function NewtonsLawsLab({ meta }: { meta: SimulationEntry }) {
-  const [params, setParams] = useState<NewtonParams>(PRESETS[0].params);
-  const [presetId, setPresetId] = useState<PresetId>('ramp');
-  const [showComponents, setShowComponents] = useState(false);
-  const [showPairs, setShowPairs] = useState(false);
+  const [params, setParams] = useSharedObject<NewtonParams>(PRESETS[0].params, {
+    scenario: oneOf(['incline', 'atwood']),
+    ropeAttached: bool,
+    m1: num(0.5, 10),
+    m2: num(0.5, 10),
+    thetaDeg: num(0, 60),
+    muS: num(0, 1),
+    muK: num(0, 1),
+    appliedForce: num(-MAX_APPLIED, MAX_APPLIED),
+    gravity: num(1.62, 24.79),
+  });
+  const [presetId, setPresetId] = useShared<PresetId>('preset', 'ramp', oneOf(PRESETS.map((p) => p.id)));
+  const [showComponents, setShowComponents] = useShared('components', false, bool);
+  const [showPairs, setShowPairs] = useShared('pairs', false, bool);
   const [ramping, setRamping] = useState(false);
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
@@ -182,7 +194,7 @@ export function NewtonsLawsLab({ meta }: { meta: SimulationEntry }) {
   // paramsRef is the loop's source of truth (the push ramp advances it every frame);
   // React state mirrors it for the sliders, so it is only ever written alongside setParams.
   const paramsRef = useRef(params);
-  const stateRef = useRef<NewtonState>(initialState(PRESETS[0].params));
+  const stateRef = useRef<NewtonState>(initialState(params));
   const rampingRef = useRef(false);
   const runningRef = useRef(running);
   runningRef.current = running;

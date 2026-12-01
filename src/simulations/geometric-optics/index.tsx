@@ -1,6 +1,8 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { LabShell } from '../../components/LabShell';
 import { MetricCard } from '../../components/MetricCard';
+import { useShared, useSharedObject } from '../../components/share';
+import { bool, num, oneOf, orNone } from '../../engine/share';
 import { ParameterSlider } from '../../components/ParameterSlider';
 import { clamp, syncCanvasSize } from '../../engine/math';
 import type { SimulationEntry } from '../../engine/types';
@@ -90,6 +92,30 @@ const BASE_LENS: LensParams = {
   beamAngleDeg: 0,
 };
 
+/**
+ * The rules every lens setup keeps (applied on each change, and to a share link's setup):
+ * a parabolic surface only on mirrors, and the lens separation and object distance inside
+ * the ranges the layout allows.
+ */
+function normalizeLens(p: LensParams): LensParams {
+  const next = { ...p };
+  if (next.model === 'parabolic' && !isMirror(next.element)) next.model = 'spherical';
+  next.separation = clamp(next.separation, stepCeil(minLensSeparation(next)), 60);
+  const lay = lensLayout(next);
+  next.objectDist = clamp(next.objectDist, stepCeil(minObjectDistance(next)), lay.objMax);
+  return next;
+}
+
+/** The rules every fiber keeps: graded-index fibers stay straight, and NA < √(n₁² − 1). */
+function normalizeFiber(p: FiberParams): FiberParams {
+  const next = { ...p };
+  if (next.profile === 'graded') next.bend = false;
+  next.NA = Math.min(next.NA, Math.sqrt(next.nCore * next.nCore - 1) * 0.999);
+  return next;
+}
+
+const MATERIAL = oneOf(Object.keys(MATERIALS) as MaterialId[]);
+
 const LENS_PRESETS: { id: string; label: string; p: Partial<LensParams> }[] = [
   { id: 'camera', label: 'Camera (dₒ > 2f)', p: { element: 'converging', f: 10, objectDist: 30, objectHeight: 5, source: 'object' } },
   { id: 'projector', label: 'Projector (f < dₒ < 2f)', p: { element: 'converging', f: 10, objectDist: 14, objectHeight: 3, source: 'object' } },
@@ -121,37 +147,61 @@ const PRISM_RAYS = 25;
 const DROP_BUNDLE = 26;
 
 export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
-  const [scenario, setScenario] = useState<Scenario>('lenses');
+  const [scenario, setScenario] = useShared<Scenario>('scenario', 'lenses', oneOf(['lenses', 'refraction', 'fiber']));
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
 
   // 1. Lenses & mirrors
-  const [lens, setLens] = useState<LensParams>(BASE_LENS);
-  const [lensPreset, setLensPreset] = useState<string | null>('camera');
-  const [white, setWhite] = useState(false);
-  const [showPrincipal, setShowPrincipal] = useState(true);
-  const [showWaves, setShowWaves] = useState(true);
+  // A link's lens and fiber are held to normalizeLens / normalizeFiber on mount
+  const [lens, setLens] = useSharedObject<LensParams>(
+    BASE_LENS,
+    {
+      element: oneOf(['converging', 'diverging', 'concave', 'convex', 'two-lens']),
+      model: oneOf(['ideal', 'spherical', 'parabolic']),
+      f: num(4, 30),
+      f2: num(-20, 20),
+      separation: num(0, 60),
+      aperture: num(2, 14),
+      source: oneOf(['object', 'beam']),
+      objectDist: num(0, 200),
+      objectHeight: num(-10, 10),
+      beamAngleDeg: num(-10, 10),
+    },
+    'lens',
+  );
+  const [lensPreset, setLensPreset] = useShared('lensPreset', 'camera', orNone(oneOf(LENS_PRESETS.map((p) => p.id))));
+  const [white, setWhite] = useShared('white', false, bool);
+  const [showPrincipal, setShowPrincipal] = useShared('principal', true, bool);
+  const [showWaves, setShowWaves] = useShared('wavefronts', true, bool);
 
   // 2. Refraction & dispersion
-  const [rmode, setRmode] = useState<RefractMode>('interface');
-  const [m1, setM1] = useState<MaterialId>('air');
-  const [m2, setM2] = useState<MaterialId>('water');
-  const [theta, setTheta] = useState(40);
-  const [pol, setPol] = useState<Polarization>('unpolarized');
-  const [lambda, setLambda] = useState(589);
-  const [glass, setGlass] = useState<MaterialId>('sf11');
-  const [apex, setApex] = useState(60);
-  const [prismTheta, setPrismTheta] = useState(64);
-  const [prismWhite, setPrismWhite] = useState(true);
-  const [dropB, setDropB] = useState(0.86);
-  const [dropK, setDropK] = useState<1 | 2>(1);
-  const [dropWhite, setDropWhite] = useState(true);
+  const [rmode, setRmode] = useShared<RefractMode>('refract', 'interface', oneOf(['interface', 'prism', 'drop']));
+  const [m1, setM1] = useShared<MaterialId>('m1', 'air', MATERIAL);
+  const [m2, setM2] = useShared<MaterialId>('m2', 'water', MATERIAL);
+  const [theta, setTheta] = useShared('theta', 40, num(-89, 89));
+  const [pol, setPol] = useShared<Polarization>('pol', 'unpolarized', oneOf(['s', 'p', 'unpolarized']));
+  const [lambda, setLambda] = useShared('lambda', 589, num(400, 700));
+  const [glass, setGlass] = useShared<MaterialId>('glass', 'sf11', MATERIAL);
+  const [apex, setApex] = useShared('apex', 60, num(20, 75));
+  const [prismTheta, setPrismTheta] = useShared('prismTheta', 64, num(-10, 89));
+  const [prismWhite, setPrismWhite] = useShared('prismWhite', true, bool);
+  const [dropB, setDropB] = useShared('b', 0.86, num(0.01, 0.999));
+  const [dropK, setDropK] = useShared<1 | 2>('bow', 1, { parse: (raw) => (raw === '1' ? 1 : raw === '2' ? 2 : undefined), format: String });
+  const [dropWhite, setDropWhite] = useShared('dropWhite', true, bool);
 
   // 3. Fibre optics
-  const [fiber, setFiber] = useState<FiberParams>({ profile: 'step', nCore: 1.492, NA: 0.5, bend: false, bendRadius: 20 });
-  const [fiberPreset, setFiberPreset] = useState<string | null>('pof');
-  const [launchDeg, setLaunchDeg] = useState(18);
-  const [bundle, setBundle] = useState(false);
+  const [fiber, setFiber] = useSharedObject<FiberParams>(
+    { profile: 'step', nCore: 1.492, NA: 0.5, bend: false, bendRadius: 20 },
+    { profile: oneOf(['step', 'graded']), nCore: num(1.4, 1.6), NA: num(0.05, 0.65), bend: bool, bendRadius: num(3, 40) },
+    'fiber',
+  );
+  const [fiberPreset, setFiberPreset] = useShared('fiberPreset', 'pof', orNone(oneOf(FIBER_PRESETS.map((p) => p.id))));
+  const [launchDeg, setLaunchDeg] = useShared('launch', 18, num(-60, 60));
+  const [bundle, setBundle] = useShared('bundle', false, bool);
+  useEffect(() => {
+    setLens(normalizeLens);
+    setFiber(normalizeFiber);
+  }, [setLens, setFiber]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const runningRef = useRef(running);
@@ -355,22 +405,14 @@ export function GeometricOpticsLab({ meta }: { meta: SimulationEntry }) {
   // ---------------- Parameter helpers ----------------
   const updateLens = useCallback((patch: Partial<LensParams>, keepPreset = false) => {
     setLens((prev) => {
-      const next = { ...prev, ...patch };
-      if (next.model === 'parabolic' && !isMirror(next.element)) next.model = 'spherical';
-      next.separation = clamp(next.separation, stepCeil(minLensSeparation(next)), 60);
-      const lay = lensLayout(next);
-      next.objectDist = clamp(next.objectDist, stepCeil(minObjectDistance(next)), lay.objMax);
-      return next;
+      return normalizeLens({ ...prev, ...patch });
     });
     if (!keepPreset) setLensPreset(null);
   }, []);
 
   const updateFiber = useCallback((patch: Partial<FiberParams>, keepPreset = false) => {
     setFiber((prev) => {
-      const next = { ...prev, ...patch };
-      if (next.profile === 'graded') next.bend = false;
-      next.NA = Math.min(next.NA, Math.sqrt(next.nCore * next.nCore - 1) * 0.999);
-      return next;
+      return normalizeFiber({ ...prev, ...patch });
     });
     if (!keepPreset) setFiberPreset(null);
   }, []);
