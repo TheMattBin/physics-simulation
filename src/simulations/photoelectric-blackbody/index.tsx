@@ -28,6 +28,7 @@ import {
   KB,
   METALS,
   QE,
+  X_WIEN_LAMBDA,
   bandFraction,
   blackbodyLuminance,
   blackbodyXYZ,
@@ -148,6 +149,17 @@ function formatSeconds(s: number): string {
 
 const STARS = ['betelgeuse', 'sun', 'sirius', 'rigel'];
 let lumRange: [number, number] | null = null;
+const presetLooks = new Map<string, ReturnType<typeof blackbodyLook>>();
+
+/** The presets' colours never change: integrate each once */
+function presetLook(id: string, T: number) {
+  let look = presetLooks.get(id);
+  if (!look) {
+    look = blackbodyLook(T);
+    presetLooks.set(id, look);
+  }
+  return look;
+}
 
 /** Blackbody colour as an rgba template ('ALPHA' to be replaced) and a 0–1 glow strength */
 function blackbodyLook(T: number): { css: string; solid: string; glow: number } {
@@ -173,7 +185,6 @@ export function PhotoelectricBlackbodyLab({ meta }: { meta: SimulationEntry }) {
   const [metalId, setMetalId] = useState('na');
   const [lambdaNm, setLambdaNm] = useState(404.7);
   const [logPower, setLogPower] = useState(-5);
-  const [voltage, setVoltageState] = useState(0);
   const [sqrtMode, setSqrtMode] = useState(false);
   const [showTheory, setShowTheory] = useState(true);
   const [millikan, setMillikan] = useState<MillikanPoint[]>([]);
@@ -218,13 +229,15 @@ export function PhotoelectricBlackbodyLab({ meta }: { meta: SimulationEntry }) {
   const live = useRef({ scenario, metal, lambdaNm, powerW, T, isStar });
   live.current = { scenario, metal, lambdaNm, powerW, T, isStar };
 
+  // The voltage lives in rt (the sweep moves it every frame); controls re-read it on the throttled tick
   const setVoltage = useCallback(
     (V: number) => {
       rt.V = V;
-      setVoltageState(V);
+      setTick((n) => n + 1);
     },
     [rt],
   );
+  const voltage = rt.V;
 
   const groupKey = (m: string, l: number, p: number) => `${m}|${l.toFixed(1)}|${p.toPrecision(3)}`;
   const currentGroup = (): IVGroup => {
@@ -239,11 +252,11 @@ export function PhotoelectricBlackbodyLab({ meta }: { meta: SimulationEntry }) {
     return g;
   };
 
-  // A new colour, metal or brightness empties the tube of the old electrons
+  // A new colour, metal or brightness empties the tube: old dots stood for a different number per dot
   useEffect(() => {
     rt.electrons = [];
     rt.photons = [];
-  }, [metalId, lambdaNm, rt]);
+  }, [metalId, lambdaNm, logPower, rt]);
 
   // ---------------- Physics advance ----------------
   const advance = useCallback(
@@ -270,7 +283,6 @@ export function PhotoelectricBlackbodyLab({ meta }: { meta: SimulationEntry }) {
             rt.sweep.V = Math.round((rt.sweep.V - SWEEP_STEP) * 100) / 100;
             if (rt.sweep.V < rt.sweep.end) rt.sweep = null;
           }
-          setVoltageState(rt.V);
         } else {
           rt.readTimer += dt;
           if (rt.readTimer >= READ_DT) {
@@ -418,11 +430,12 @@ export function PhotoelectricBlackbodyLab({ meta }: { meta: SimulationEntry }) {
     const eps = saturationCurrent(powerW, lambdaNm, metal.phi) / QE;
     const group = rt.groups.find((g) => g.key === groupKey(metal.id, lambdaNm, powerW));
     const extrap = group ? extrapolateStoppingVoltage(group.points, MIN_FIT_CURRENT) : null;
-    const fits = (['reading', 'extrapolated'] as const).map((m) => {
-      const pts = millikan.filter((p) => p.method === m);
-      const distinct = new Set(pts.map((p) => p.f)).size;
-      return distinct >= 2 ? fitLine(pts.map((p) => ({ x: p.f, y: p.vs }))) : null;
-    });
+    // One straight line per metal and method: metals share the slope h but not the intercept −φ/e
+    const fitFor = (mId: string, m: MillikanPoint['method']) => {
+      const pts = millikan.filter((p) => p.method === m && p.metalId === mId);
+      return new Set(pts.map((p) => p.f)).size >= 2 ? fitLine(pts.map((p) => ({ x: p.f, y: p.vs }))) : null;
+    };
+    const fits = [fitFor(metal.id, 'reading'), fitFor(metal.id, 'extrapolated')];
     const hText = (fit: LineFit | null) =>
       fit ? `${fmt((fit.slope * QE) / 1e-34, 3)}${Number.isFinite(fit.slopeErr) ? ` ± ${fmt((fit.slopeErr * QE) / 1e-34, 3)}` : ''}` : '—';
 
@@ -460,7 +473,13 @@ export function PhotoelectricBlackbodyLab({ meta }: { meta: SimulationEntry }) {
           value={fits[1] ? hText(fits[1]) : fits[0] ? hText(fits[0]) : '—'}
           unit={fits[0] || fits[1] ? '× 10⁻³⁴ J·s' : undefined}
           color={COLORS.field}
-          sublabel={fits[1] ? `extrapolated V_s · accepted 6.626` : fits[0] ? 'from your readings · accepted 6.626' : 'record stopping voltages at ≥ 2 colours'}
+          sublabel={
+            fits[1]
+              ? `${metal.label}, extrapolated V_s · accepted 6.626`
+              : fits[0]
+                ? `${metal.label}, your readings · accepted 6.626`
+                : `record ${metal.label.toLowerCase()} stopping voltages at ≥ 2 colours`
+          }
         />
       </div>
     );
@@ -501,17 +520,20 @@ export function PhotoelectricBlackbodyLab({ meta }: { meta: SimulationEntry }) {
         width: 1,
       });
     }
-    (['reading', 'extrapolated'] as const).forEach((m, k) => {
-      const fit = fits[k];
-      if (fit) {
+    for (const mId of new Set(millikan.map((p) => p.metalId))) {
+      for (const m of ['reading', 'extrapolated'] as const) {
+        const fit = fitFor(mId, m);
+        if (!fit) continue;
+        const name = METALS.find((x) => x.id === mId)!.label;
         mSeries.push({
-          label: m === 'reading' ? 'fit: your readings' : 'fit: extrapolated',
+          label: `${name}: ${m === 'reading' ? 'your readings' : 'extrapolated'}`,
           color: m === 'reading' ? COLORS.energy : COLORS.work,
           points: [4, 15.5].map((f14) => ({ x: f14, y: fit.slope * f14 * 1e14 + fit.intercept })),
-          width: 1.5,
+          width: mId === metal.id ? 1.6 : 1,
+          quiet: mId !== metal.id,
         });
       }
-    });
+    }
     const mMarkers: XYMarker[] = millikan.map((p) => ({ x: p.f / 1e14, y: p.vs, color: p.method === 'reading' ? COLORS.energy : COLORS.work }));
 
     below = (
@@ -624,13 +646,13 @@ export function PhotoelectricBlackbodyLab({ meta }: { meta: SimulationEntry }) {
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
-              disabled={!(voltage < 0)}
+              disabled={!(voltage < 0) || K <= 0}
               onClick={() =>
                 setMillikan((m) => [...m, { id: rt.nextId++, lambdaNm, metalId, f: frequencyHz(lambdaNm), vs: -voltage, method: 'reading' }])
               }
               className={`${pillBtn(false)} disabled:cursor-not-allowed disabled:opacity-40`}
             >
-              My reading: V_s = {fmt(Math.max(0, -voltage), 2)} V
+              {K > 0 ? `My reading: V_s = ${fmt(Math.max(0, -voltage), 2)} V` : 'No electrons: nothing to stop'}
             </button>
             <button
               type="button"
@@ -667,7 +689,7 @@ export function PhotoelectricBlackbodyLab({ meta }: { meta: SimulationEntry }) {
     const lm = peakLambda(T);
     const nuMax = peakFrequency(T);
     const vis = bandFraction(380e-9, 750e-9, T);
-    const presetPoints: XYMarker[] = BLACKBODY_PRESETS.map((p) => ({ x: p.T, y: totalExitance(p.T), color: blackbodyLook(p.T).solid }));
+    const presetPoints: XYMarker[] = BLACKBODY_PRESETS.map((p) => ({ x: p.T, y: totalExitance(p.T), color: presetLook(p.id, p.T).solid }));
     metrics = (
       <div className="grid grid-cols-2 gap-2.5">
         <MetricCard label="Peak Wavelength λ_max" value={formatLength(lm)} color={COLORS.energy} sublabel={`Wien: b / T, b = 2.898 mm·K`} />
@@ -691,7 +713,12 @@ export function PhotoelectricBlackbodyLab({ meta }: { meta: SimulationEntry }) {
           color={COLORS.field}
           sublabel={`c/ν_max = ${formatLength(C / nuMax)} ≠ λ_max`}
         />
-        <MetricCard label="Classical Theory at λ_max" value="28.9×" color={COLORS.force} sublabel="too high, and infinite in total" />
+        <MetricCard
+          label="Classical Theory at λ_max"
+          value={`${(Math.expm1(X_WIEN_LAMBDA) / X_WIEN_LAMBDA).toFixed(1)}×`}
+          color={COLORS.force}
+          sublabel="too high, and infinite in total"
+        />
       </div>
     );
     const xs = Array.from({ length: 241 }, (_, i) => 0.02 + (12 * i) / 240);
@@ -743,7 +770,7 @@ export function PhotoelectricBlackbodyLab({ meta }: { meta: SimulationEntry }) {
                 }}
                 className={pillBtn(presetId === p.id)}
               >
-                <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: blackbodyLook(p.T).solid }} />
+                <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: presetLook(p.id, p.T).solid }} />
                 {p.label}
               </button>
             ))}

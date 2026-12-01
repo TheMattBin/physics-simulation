@@ -166,13 +166,15 @@ export function XYChart({
           // Many decades in little space: label every stride-th decade and drop the minor lines
           const pxPerDecade = (vertical ? pw : ph) / Math.max(1e-9, Math.log10(hi / lo));
           const stride = Math.max(1, Math.ceil((vertical ? 42 : 16) / pxPerDecade));
+          // Count strides down from the top decade so the high end always keeps its label
+          const eTop = Math.floor(Math.log10(hi) + 1e-9);
           for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) {
             for (let m = 1; m < 10; m++) {
               const v = m * Math.pow(10, e);
               if (v < lo * 0.999 || v > hi * 1.001) continue;
               const major = m === 1;
               if (!major && pxPerDecade < 24) continue;
-              const show = (major && e % stride === 0) || (Math.log10(hi / lo) < 2.2 && (m === 2 || m === 5));
+              const show = (major && (eTop - e) % stride === 0) || (Math.log10(hi / lo) < 2.2 && (m === 2 || m === 5));
               grid(vertical, v, major, false, show ? fmtLog(v) : null);
             }
           }
