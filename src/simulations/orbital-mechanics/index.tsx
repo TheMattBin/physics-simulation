@@ -325,10 +325,13 @@ export function OrbitalMechanicsLab({ meta }: { meta: SimulationEntry }) {
   const runtimeRef = useRef(initialRuntime);
 
   const [buffers] = useState(() => ({
+    keplerT: new RingBuffer<number>(PLOT_CAP),
     keplerR: new RingBuffer<number>(PLOT_CAP),
     keplerV: new RingBuffer<number>(PLOT_CAP),
+    transferT: new RingBuffer<number>(PLOT_CAP),
     phaseNow: new RingBuffer<number>(PLOT_CAP),
     phaseReq: new RingBuffer<number>(PLOT_CAP),
+    tbOrbits: new RingBuffer<number>(PLOT_CAP),
     tbEnergy: new RingBuffer<number>(PLOT_CAP),
     tbMomentum: new RingBuffer<number>(PLOT_CAP),
     tbJacobi: new RingBuffer<number>(PLOT_CAP),
@@ -337,6 +340,7 @@ export function OrbitalMechanicsLab({ meta }: { meta: SimulationEntry }) {
   const resetKepler = useCallback(
     (r0: number, k: number) => {
       runtimeRef.current.kepler = buildKepler(r0, k);
+      buffers.keplerT.clear();
       buffers.keplerR.clear();
       buffers.keplerV.clear();
       setTelemetryTick((n) => n + 1);
@@ -347,6 +351,7 @@ export function OrbitalMechanicsLab({ meta }: { meta: SimulationEntry }) {
   const resetTransfer = useCallback(
     (id: PlanetInfo['id']) => {
       runtimeRef.current.transfer = buildTransfer(id);
+      buffers.transferT.clear();
       buffers.phaseNow.clear();
       buffers.phaseReq.clear();
       setTelemetryTick((n) => n + 1);
@@ -357,6 +362,7 @@ export function OrbitalMechanicsLab({ meta }: { meta: SimulationEntry }) {
   const resetThreeBody = useCallback(
     (id: ThreeBodyPresetId, muOverride?: number) => {
       runtimeRef.current.threeBody = buildThreeBody(id, muOverride);
+      buffers.tbOrbits.clear();
       buffers.tbEnergy.clear();
       buffers.tbMomentum.clear();
       buffers.tbJacobi.clear();
@@ -387,6 +393,7 @@ export function OrbitalMechanicsLab({ meta }: { meta: SimulationEntry }) {
         if (!k.el0.bound && r > k.viewMaxR) k.escaped = true;
         // Sample in sim time (≈240 per orbit) so the plot spans a full orbit at any refresh rate
         if (k.t >= k.nextSampleT) {
+          buffers.keplerT.push(k.t);
           buffers.keplerR.push(r);
           buffers.keplerV.push(
             (Math.hypot(k.state.vx, k.state.vy) * KMS_PER_AU_PER_YR) / EARTH_ORBITAL_SPEED_KMS,
@@ -405,6 +412,7 @@ export function OrbitalMechanicsLab({ meta }: { meta: SimulationEntry }) {
             const tw = timeToNextWindowYr(wrapAngle(phiU), tr.plan.phaseAngleRad, tr.nEarth, tr.nTarget);
             tr.requiredUnwrapped = phiU + rate * tw;
           }
+          buffers.transferT.push(tr.t);
           buffers.phaseNow.push(phiU * RAD2DEG);
           buffers.phaseReq.push((tr.requiredUnwrapped ?? phiU) * RAD2DEG);
           tr.nextSampleT = tr.t + TRANSFER_SAMPLE_YR;
@@ -421,6 +429,7 @@ export function OrbitalMechanicsLab({ meta }: { meta: SimulationEntry }) {
         }
         if (tb.t >= tb.nextSampleT) {
           const em = inertialEnergyAndMomentum(tb.particles[0], tb.mu);
+          buffers.tbOrbits.push(tb.t / (2 * Math.PI));
           buffers.tbEnergy.push(em.energy);
           buffers.tbMomentum.push(em.angularMomentum);
           buffers.tbJacobi.push(em.energy - em.angularMomentum);
@@ -604,6 +613,7 @@ export function OrbitalMechanicsLab({ meta }: { meta: SimulationEntry }) {
           <LivePlot
             title="Distance r(t) and Speed v(t): fastest at perihelion (Kepler's second law)"
             version={telemetryTick}
+            x={{ label: 'Time', unit: 'yr', values: buffers.keplerT.toArray() }}
             series={[
               { label: 'r (AU)', color: '#818cf8', values: buffers.keplerR.toArray() },
               { label: 'v / v⊕ (Earth = 1)', color: '#38bdf8', values: buffers.keplerV.toArray() },
@@ -614,6 +624,7 @@ export function OrbitalMechanicsLab({ meta }: { meta: SimulationEntry }) {
             title="Phase Angle φ = θ_target − θ_Earth (unwrapped): launch when it meets the dashed line"
             yUnit="°"
             version={telemetryTick}
+            x={{ label: 'Time', unit: 'yr', values: buffers.transferT.toArray() }}
             series={[
               { label: 'φ(t)', color: '#a78bfa', values: buffers.phaseNow.toArray() },
               {
@@ -628,6 +639,7 @@ export function OrbitalMechanicsLab({ meta }: { meta: SimulationEntry }) {
           <LivePlot
             title="Inertial Energy ε and Angular Momentum h change, but ε − h = −C/2 (Jacobi) stays fixed"
             version={telemetryTick}
+            x={{ label: 'Time', unit: 'planet orbits', values: buffers.tbOrbits.toArray() }}
             series={[
               { label: 'ε (energy)', color: '#f59e0b', values: buffers.tbEnergy.toArray() },
               { label: 'h (ang. mom.)', color: '#38bdf8', values: buffers.tbMomentum.toArray() },

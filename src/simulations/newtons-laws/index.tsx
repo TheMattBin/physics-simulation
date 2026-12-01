@@ -96,10 +96,12 @@ interface Buffers {
   net: RingBuffer<number>;
   velocity: RingBuffer<number>;
   accel: RingBuffer<number>;
+  time: RingBuffer<number>;
 }
 
 function createBuffers(): Buffers {
   return {
+    time: new RingBuffer(PLOT_CAPACITY),
     friction: new RingBuffer(PLOT_CAPACITY),
     applied: new RingBuffer(PLOT_CAPACITY),
     tension: new RingBuffer(PLOT_CAPACITY),
@@ -196,6 +198,7 @@ export function NewtonsLawsLab({ meta }: { meta: SimulationEntry }) {
   const pushSample = useCallback(() => {
     const st = stateRef.current;
     const fb = computeForces(st, paramsRef.current);
+    buffers.time.push(st.t);
     buffers.friction.push(fb.friction);
     buffers.applied.push(fb.applied);
     buffers.tension.push(fb.tension);
@@ -247,7 +250,8 @@ export function NewtonsLawsLab({ meta }: { meta: SimulationEntry }) {
     let frame = 0;
 
     const loop = (now: number) => {
-      const rawDt = Math.min(0.032, (now - lastTime) / 1000);
+      // The first frame's timestamp can predate lastTime (set at mount): never step backwards
+      const rawDt = Math.max(0, Math.min(0.032, (now - lastTime) / 1000));
       lastTime = now;
 
       if (runningRef.current) {
@@ -396,6 +400,7 @@ export function NewtonsLawsLab({ meta }: { meta: SimulationEntry }) {
             yUnit="N"
             height={150}
             version={telemetry.plotVersion}
+            x={{ label: 'Time', unit: 's', values: buffers.time.toArray() }}
             series={forceSeries}
           />
           <LivePlot
@@ -403,13 +408,15 @@ export function NewtonsLawsLab({ meta }: { meta: SimulationEntry }) {
             yUnit="m/s · m/s²"
             height={150}
             version={telemetry.plotVersion}
+            x={{ label: 'Time', unit: 's', values: buffers.time.toArray() }}
             series={[
-              { label: 'Velocity v', color: FORCE_COLORS.velocity, values: buffers.velocity.toArray() },
+              { label: 'Velocity v', color: FORCE_COLORS.velocity, values: buffers.velocity.toArray(), unit: 'm/s' },
               {
                 label: 'Acceleration a',
                 color: '#a78bfa',
                 values: buffers.accel.toArray(),
                 dashed: true,
+                unit: 'm/s²',
               },
             ]}
           />

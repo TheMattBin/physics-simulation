@@ -95,6 +95,7 @@ export function FaradayRlcLab({ meta }: { meta: SimulationEntry }) {
     drop: createMagnetDropState(dropCfg),
     dropMaxEnergyErrJ: 0,
     genAngleRad: 0, // accumulated rotor angle θ = ∫ ω dt
+    genT: 0, // seconds since the generator scenario was reset (the plot's time axis)
     rlc: createRlcState(),
   }));
   const runtimeRef = useRef(initialRuntime);
@@ -102,8 +103,11 @@ export function FaradayRlcLab({ meta }: { meta: SimulationEntry }) {
   const [buffers] = useState(() => ({
     dropEmf: new RingBuffer<number>(PLOT_CAP),
     dropCurr: new RingBuffer<number>(PLOT_CAP),
+    dropT: new RingBuffer<number>(PLOT_CAP),
     genFlux: new RingBuffer<number>(PLOT_CAP),
     genVolt: new RingBuffer<number>(PLOT_CAP),
+    genT: new RingBuffer<number>(PLOT_CAP),
+    rlcT: new RingBuffer<number>(PLOT_CAP),
     rlcVs: new RingBuffer<number>(PLOT_CAP),
     rlcVR: new RingBuffer<number>(PLOT_CAP),
     rlcVC: new RingBuffer<number>(PLOT_CAP),
@@ -116,6 +120,7 @@ export function FaradayRlcLab({ meta }: { meta: SimulationEntry }) {
       runtimeRef.current.dropMaxEnergyErrJ = 0;
       buffers.dropEmf.clear();
       buffers.dropCurr.clear();
+      buffers.dropT.clear();
       setTelemetryTick((n) => n + 1);
     },
     [buffers],
@@ -123,6 +128,7 @@ export function FaradayRlcLab({ meta }: { meta: SimulationEntry }) {
 
   const resetRlc = useCallback(() => {
     runtimeRef.current.rlc = createRlcState();
+    buffers.rlcT.clear();
     buffers.rlcVs.clear();
     buffers.rlcVR.clear();
     buffers.rlcVC.clear();
@@ -136,8 +142,10 @@ export function FaradayRlcLab({ meta }: { meta: SimulationEntry }) {
       resetDrop(dropCfgRef.current);
     } else if (sc === 'generator') {
       runtimeRef.current.genAngleRad = 0;
+      runtimeRef.current.genT = 0;
       buffers.genFlux.clear();
       buffers.genVolt.clear();
+      buffers.genT.clear();
       setTelemetryTick((n) => n + 1);
     } else {
       resetRlc();
@@ -158,6 +166,7 @@ export function FaradayRlcLab({ meta }: { meta: SimulationEntry }) {
           const err = Math.abs(magnetDropTotalEnergyJ(st, cfg) - st.initialTotalEnergyJ);
           rt.dropMaxEnergyErrJ = Math.max(rt.dropMaxEnergyErrJ, err);
           if (st.status !== 'landed' || Math.abs(st.current) > 1e-3) {
+            buffers.dropT.push(st.t);
             buffers.dropEmf.push(motionalEmfV(st.z, st.vz, cfg));
             buffers.dropCurr.push(st.current);
           }
@@ -165,7 +174,9 @@ export function FaradayRlcLab({ meta }: { meta: SimulationEntry }) {
       } else if (sc === 'generator') {
         const cfg = genCfgRef.current;
         rt.genAngleRad = (rt.genAngleRad + generatorOmegaRadS(cfg) * dtReal) % (2 * Math.PI);
+        rt.genT += dtReal;
         const snap = sampleGenerator(cfg, rt.genAngleRad);
+        buffers.genT.push(rt.genT);
         buffers.genVolt.push(snap.terminalVoltageV);
         // Scale flux linkage in Wb × 10 so both curves share readable oscilloscope range
         buffers.genFlux.push(snap.fluxLinkageWb * 10);
@@ -173,6 +184,7 @@ export function FaradayRlcLab({ meta }: { meta: SimulationEntry }) {
         const cfg = rlcCfgRef.current;
         stepRlcCircuit(rt.rlc, cfg, dtReal * RLC_SIM_PER_REAL_S);
         const v = rlcInstantVoltages(rt.rlc, cfg);
+        buffers.rlcT.push(rt.rlc.t * 1000);
         buffers.rlcVs.push(v.vSource);
         buffers.rlcVR.push(v.vR);
         buffers.rlcVC.push(v.vC);
@@ -189,6 +201,7 @@ export function FaradayRlcLab({ meta }: { meta: SimulationEntry }) {
       const st = runtimeRef.current.drop;
       const cfg = dropCfgRef.current;
       stepDraggedMagnet(st, cfg, draggingMagnetRef.current.targetZ, dtReal);
+      buffers.dropT.push(st.t);
       buffers.dropEmf.push(motionalEmfV(st.z, st.vz, cfg));
       buffers.dropCurr.push(st.current);
     },
@@ -364,6 +377,7 @@ export function FaradayRlcLab({ meta }: { meta: SimulationEntry }) {
           <LivePlot
             title="Faraday Bipolar Pulse: Motional EMF ℰ_mot (V) & Induced Current I (A)"
             version={telemetryTick}
+            x={{ label: 'Time', unit: 's', values: buffers.dropT.toArray() }}
             series={[
               { label: 'Motional EMF ℰ (V)', color: '#fb7185', values: buffers.dropEmf.toArray() },
               { label: 'Coil Current I (A)', color: '#f59e0b', values: buffers.dropCurr.toArray() },
@@ -373,6 +387,7 @@ export function FaradayRlcLab({ meta }: { meta: SimulationEntry }) {
           <LivePlot
             title="Generator Waveforms: Terminal Voltage V_out (V) vs. Scaled Flux 10·NΦ (Wb)"
             version={telemetryTick}
+            x={{ label: 'Time', unit: 's', values: buffers.genT.toArray() }}
             series={[
               {
                 label: 'Terminal V_out (V)',
@@ -392,6 +407,7 @@ export function FaradayRlcLab({ meta }: { meta: SimulationEntry }) {
             title="Series RLC Instantaneous Voltages: V_s(t) = V_R(t) + V_L(t) + V_C(t)"
             yUnit="V"
             version={telemetryTick}
+            x={{ label: 'Circuit time', unit: 'ms', values: buffers.rlcT.toArray() }}
             series={[
               { label: 'Source V_s', color: '#fb7185', values: buffers.rlcVs.toArray() },
               { label: 'Resistor V_R', color: '#f59e0b', values: buffers.rlcVR.toArray() },

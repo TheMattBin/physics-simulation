@@ -66,6 +66,8 @@ export function DoublePendulumLab({ meta }: { meta: SimulationEntry }) {
   const keBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));
   const peBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));
   const totalBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));
+  const timeBufRef = useRef<RingBuffer<number>>(new RingBuffer(220));
+  const simTimeRef = useRef(0);
 
   const [telemetry, setTelemetry] = useState({
     ke: 0,
@@ -86,8 +88,11 @@ export function DoublePendulumLab({ meta }: { meta: SimulationEntry }) {
       keBufRef.current.clear();
       peBufRef.current.clear();
       totalBufRef.current.clear();
+      timeBufRef.current.clear();
+      simTimeRef.current = 0;
 
       const k = computeKinematics(primaryRef.current, paramsRef.current);
+      timeBufRef.current.push(0);
       keBufRef.current.push(k.kinetic);
       peBufRef.current.push(k.potential);
       totalBufRef.current.push(k.total);
@@ -119,6 +124,8 @@ export function DoublePendulumLab({ meta }: { meta: SimulationEntry }) {
       div = Math.hypot(k2.x2 - k1.x2, k2.y2 - k1.y2);
     }
 
+    simTimeRef.current += dt;
+    timeBufRef.current.push(simTimeRef.current);
     keBufRef.current.push(k1.kinetic);
     peBufRef.current.push(k1.potential);
     totalBufRef.current.push(k1.total);
@@ -294,6 +301,7 @@ export function DoublePendulumLab({ meta }: { meta: SimulationEntry }) {
 
   useEffect(() => {
     const k = computeKinematics(primaryRef.current, paramsRef.current);
+    timeBufRef.current.push(simTimeRef.current);
     keBufRef.current.push(k.kinetic);
     peBufRef.current.push(k.potential);
     totalBufRef.current.push(k.total);
@@ -310,7 +318,8 @@ export function DoublePendulumLab({ meta }: { meta: SimulationEntry }) {
     let uiCounter = 0;
 
     const loop = (now: number) => {
-      const rawDt = Math.min(0.033, (now - lastTime) / 1000);
+      // The first frame's timestamp can predate lastTime (set at mount): never step backwards
+      const rawDt = Math.max(0, Math.min(0.033, (now - lastTime) / 1000));
       lastTime = now;
 
       if (runningRef.current) {
@@ -367,6 +376,7 @@ export function DoublePendulumLab({ meta }: { meta: SimulationEntry }) {
           yUnit="J"
           version={telemetry.plotVersion}
           minY={0}
+          x={{ label: 'Time', unit: 's', values: timeBufRef.current.toArray() }}
           series={[
             { label: 'Total E = T + V', color: '#e2e8f0', values: totalBufRef.current.toArray(), dashed: true },
             { label: 'Kinetic T', color: '#38bdf8', values: keBufRef.current.toArray() },

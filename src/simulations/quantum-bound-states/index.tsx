@@ -210,6 +210,7 @@ export function QuantumBoundStatesLab({ meta }: { meta: SimulationEntry }) {
   flagsRef.current = { phaseColors, showReIm };
 
   const [buffers] = useState(() => ({
+    t: new RingBuffer<number>(PLOT_CAPACITY),
     x: new RingBuffer<number>(PLOT_CAPACITY),
     xTheory: new RingBuffer<number>(PLOT_CAPACITY),
   }));
@@ -242,6 +243,7 @@ export function QuantumBoundStatesLab({ meta }: { meta: SimulationEntry }) {
   const pushSample = useCallback(() => {
     const lab = labRef.current;
     const o = observables(lab.basis, lab.re, lab.im);
+    buffers.t.push(lab.t);
     buffers.x.push(o.meanX);
     const s = lab.spec;
     buffers.xTheory.push(
@@ -267,6 +269,7 @@ export function QuantumBoundStatesLab({ meta }: { meta: SimulationEntry }) {
   const installLab = useCallback(
     (lab: BLab) => {
       labRef.current = lab;
+      buffers.t.clear();
       buffers.x.clear();
       buffers.xTheory.clear();
       pushSample();
@@ -459,6 +462,7 @@ export function QuantumBoundStatesLab({ meta }: { meta: SimulationEntry }) {
             yUnit="nm"
             height={170}
             version={tm.version}
+            x={{ label: 'Time', unit: 'fs', values: buffers.t.toArray() }}
             series={[
               { label: '⟨x⟩', color: BCOLORS.real, values: buffers.x.toArray() },
               ...(p.kind === 'harmonic' && lab.spec.type === 'coherent'

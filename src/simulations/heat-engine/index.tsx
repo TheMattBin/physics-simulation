@@ -374,7 +374,8 @@ export function HeatEngineLab({ meta }: { meta: SimulationEntry }) {
     let frame = 0;
 
     const loop = (now: number) => {
-      const rawDt = Math.min(0.033, (now - lastTime) / 1000);
+      // The first frame's timestamp can predate lastTime (set at mount): never step backwards
+      const rawDt = Math.max(0, Math.min(0.033, (now - lastTime) / 1000));
       lastTime = now;
 
       if (runningRef.current) {

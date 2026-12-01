@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { clamp, syncCanvasSize } from '../engine/math';
+import { xyTable } from '../engine/csv';
+import { CsvButton } from './CsvButton';
 
 export interface XYSeries {
   label: string;
@@ -91,6 +93,8 @@ export function XYChart({
 }: XYChartProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawRef = useRef<() => void>(() => {});
+  // Every labelled series with data, including quiet ones (comparison curves left out of the legend).
+  const exported = series.filter((s) => s.label && s.points.length > 0);
 
   // One ResizeObserver for the chart's lifetime; it always invokes the latest draw function
   useEffect(() => {
@@ -344,6 +348,11 @@ export function XYChart({
                 <span>{s.label}</span>
               </div>
             ))}
+          <CsvButton
+            title={title}
+            disabled={exported.length === 0}
+            table={() => xyTable(xLabel, yLabel, exported)}
+          />
         </div>
       </div>
       <canvas ref={canvasRef} style={{ height }} className="w-full rounded-lg border border-slate-800/70" />

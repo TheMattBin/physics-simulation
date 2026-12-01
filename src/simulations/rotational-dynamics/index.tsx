@@ -114,6 +114,7 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
     sk: {
       state: { r: SKATER_DEFAULT.initialRadius, angle: 0 } as SkaterState,
       trails: [[], []] as [number, number][][],
+      t: 0,
     },
     cl: createClutchState(CLUTCH_DEFAULT, false) as ClutchState,
     gy: {
@@ -127,14 +128,18 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
   }));
   const [buffers] = useState(() => ({
     race: ROLLING_BODIES.map(() => new RingBuffer<number>(PLOT_CAP)),
+    raceT: new RingBuffer<number>(PLOT_CAP),
+    skT: new RingBuffer<number>(PLOT_CAP),
     skW: new RingBuffer<number>(PLOT_CAP),
     skI: new RingBuffer<number>(PLOT_CAP),
     skL: new RingBuffer<number>(PLOT_CAP),
     w1: new RingBuffer<number>(PLOT_CAP),
     w2: new RingBuffer<number>(PLOT_CAP),
     wf: new RingBuffer<number>(PLOT_CAP),
+    clT: new RingBuffer<number>(PLOT_CAP),
     theta: new RingBuffer<number>(PLOT_CAP),
     phiDot: new RingBuffer<number>(PLOT_CAP),
+    gyT: new RingBuffer<number>(PLOT_CAP),
   }));
 
   const live = useRef({ scenario, race, raceDyns, skater, rTarget, radialSpeed, clutch, clutchPred, gyro, gyroInert, showVectors });
@@ -144,14 +149,16 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
   const resetRace = useCallback(() => {
     rt.race = { t: 0, states: createRollingStates() };
     buffers.race.forEach((b) => b.clear());
+    buffers.raceT.clear();
     setTick((n) => n + 1);
   }, [rt, buffers]);
 
   const resetSkater = useCallback(() => {
     const p = live.current.skater;
-    rt.sk = { state: { r: p.initialRadius, angle: 0 }, trails: [[], []] };
+    rt.sk = { state: { r: p.initialRadius, angle: 0 }, trails: [[], []], t: 0 };
     setRTarget(p.initialRadius);
     live.current.rTarget = p.initialRadius;
+    buffers.skT.clear();
     buffers.skW.clear();
     buffers.skI.clear();
     buffers.skL.clear();
@@ -160,6 +167,7 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
 
   const resetClutch = useCallback(() => {
     rt.cl = createClutchState(live.current.clutch, false);
+    buffers.clT.clear();
     buffers.w1.clear();
     buffers.w2.clear();
     buffers.wf.clear();
@@ -171,6 +179,7 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
     const inert = gyroInertias(p);
     const st = createGyroState(p);
     rt.gy = { state: st, trail: [], psiVis: 0, nut: gyroNutation(st, inert), E0: gyroEnergy(st, inert).effectiveTotal };
+    buffers.gyT.clear();
     buffers.theta.clear();
     buffers.phiDot.clear();
     setTick((n) => n + 1);
@@ -192,6 +201,7 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
         r.states = r.states.map((s, i) => stepRollingBody(s, L.raceDyns[i], L.race, t0, dt));
         r.t += dt;
         if (r.states.every((s) => s.finished)) r.t = Math.max(...r.states.map((s) => s.finishTime ?? 0));
+        buffers.raceT.push(r.t);
         r.states.forEach((s, i) => buffers.race[i].push(s.v));
       } else if (L.scenario === 'skater') {
         const sk = rt.sk;
@@ -203,11 +213,14 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
         sk.trails[1].push([-r * c, -r * s]);
         for (const tr of sk.trails) if (tr.length > SKATER_TRAIL) tr.shift();
         const ev = evaluateSkater(L.skater, r);
+        sk.t += dt;
+        buffers.skT.push(sk.t);
         buffers.skW.push(ev.omega / L.skater.initialOmega);
         buffers.skI.push(ev.inertia / skaterInertia(L.skater, L.skater.initialRadius));
         buffers.skL.push(ev.angularMomentum / (skaterInertia(L.skater, L.skater.initialRadius) * L.skater.initialOmega));
       } else if (L.scenario === 'clutch') {
         rt.cl = stepClutch(rt.cl, L.clutch, dt);
+        buffers.clT.push(rt.cl.t);
         buffers.w1.push(rt.cl.omega1);
         buffers.w2.push(rt.cl.omega2);
         buffers.wf.push(L.clutchPred.omegaFinal);
@@ -222,6 +235,7 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
         // Display spin: true rate ψ̇ = L3/I3 − φ̇ cos θ, but at most 9 rad/s so the spokes stay readable
         const psiDot = st.L3 / L.gyroInert.I3 - phiDot * Math.cos(st.theta);
         g.psiVis += Math.sign(psiDot) * Math.min(Math.abs(psiDot), 9) * dt;
+        buffers.gyT.push(st.t);
         buffers.theta.push(st.theta * DEG);
         buffers.phiDot.push(phiDot);
       }
@@ -504,6 +518,7 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
             title="Speed down the ramp v(t)"
             yUnit="m/s"
             minY={0}
+            x={{ label: 'Time', unit: 's', values: buffers.raceT.toArray() }}
             series={ROLLING_BODIES.map((b, i) => ({ label: b.shortLabel, color: b.color, values: buffers.race[i].toArray() }))}
             version={rt.race.t}
           />
@@ -608,6 +623,7 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <LivePlot
           title="Compared with the start"
+          x={{ label: 'Time', unit: 's', values: buffers.skT.toArray() }}
           series={[
             { label: 'ω/ω₀ = K/K₀', color: COLORS.trans, values: buffers.skW.toArray() },
             { label: 'I/I₀', color: '#94a3b8', values: buffers.skI.toArray() },
@@ -764,6 +780,7 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
         title={`Angular velocities (I_red = ${fmt(Ired, 3)} kg·m², K = ${fmt(K, 1)} J)`}
         yUnit="rad/s"
         minY={-wAbs}
+        x={{ label: 'Time', unit: 's', values: buffers.clT.toArray() }}
         maxY={wAbs}
         series={[
           { label: 'ω₁ lower', color: COLORS.disk1, values: buffers.w1.toArray() },
@@ -890,10 +907,17 @@ export function RotationalDynamicsLab({ meta }: { meta: SimulationEntry }) {
     below = (
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <LivePlot title="Tilt from vertical θ(t)" yUnit="°" series={[{ label: 'θ', color: COLORS.energy, values: buffers.theta.toArray() }]} version={st.t} />
+          <LivePlot
+            title="Tilt from vertical θ(t)"
+            yUnit="°"
+            x={{ label: 'Time', unit: 's', values: buffers.gyT.toArray() }}
+            series={[{ label: 'θ', color: COLORS.energy, values: buffers.theta.toArray() }]}
+            version={st.t}
+          />
           <LivePlot
             title="Precession rate φ̇(t)"
             yUnit="rad/s"
+            x={{ label: 'Time', unit: 's', values: buffers.gyT.toArray() }}
             series={[{ label: 'φ̇', color: COLORS.trans, values: buffers.phiDot.toArray() }]}
             version={st.t}
           />

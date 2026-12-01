@@ -382,11 +382,13 @@ export function ElectrostaticsPoissonLab({ meta }: { meta: SimulationEntry }) {
 
   // Midplane E_y(x) profile across capacitor gap (x ∈ [−1.3, +1.3] m at y = 0)
   const capProfile = (() => {
-    if (scenario !== 'capacitor') return { eMag: [] as number[], dDisplacement: [] as number[] };
+    if (scenario !== 'capacitor') return { xs: [] as number[], eMag: [] as number[], dDisplacement: [] as number[] };
+    const xs: number[] = [];
     const eMag: number[] = [];
     const dDisplacement: number[] = [];
     for (let k = 0; k <= 104; k++) {
       const x = -1.3 + (k / 104) * 2.6;
+      xs.push(x);
       const s = sampleFieldAt(g, x, 0);
       const em = Math.hypot(s.ex, s.ey);
       const halfLen = 0.5 * capCfg.plateLengthM;
@@ -395,7 +397,7 @@ export function ElectrostaticsPoissonLab({ meta }: { meta: SimulationEntry }) {
       eMag.push(em);
       dDisplacement.push(em * inSlab);
     }
-    return { eMag, dDisplacement };
+    return { xs, eMag, dDisplacement };
   })();
 
   const pillBtn = (active: boolean) =>
@@ -481,6 +483,7 @@ export function ElectrostaticsPoissonLab({ meta }: { meta: SimulationEntry }) {
             title="Induced Surface Charge σ(y) Along Grounded Wall: 2D Poisson PDE vs. Exact Method of Images"
             yUnit="nC/m²"
             version={telemetryTick}
+            x={{ label: 'Position along the wall y', unit: 'm', values: imgProf.yValues }}
             series={[
               { label: 'Poisson PDE σ_PDE(y)', color: '#38bdf8', values: imgProf.sigmaPdeNcM2 },
               {
@@ -496,8 +499,9 @@ export function ElectrostaticsPoissonLab({ meta }: { meta: SimulationEntry }) {
             title="Midplane Cross-Section (y = 0): Electric Field |E(x)| vs. Scaled Displacement ε_r|E(x)|"
             yUnit="V/m"
             version={telemetryTick}
+            x={{ label: 'Midplane position x', unit: 'm', values: capProfile.xs }}
             series={[
-              { label: '|E(x)| (V/m)', color: '#38bdf8', values: capProfile.eMag },
+              { label: '|E(x)| (V/m)', color: '#38bdf8', values: capProfile.eMag, unit: '' },
               {
                 label: 'ε_r · |E(x)| ( proportional to D )',
                 color: '#a78bfa',

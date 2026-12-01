@@ -123,6 +123,7 @@ export function QuantumTunnelingLab({ meta }: { meta: SimulationEntry }) {
   flagsRef.current = { phaseColors, showReIm, showClassical };
 
   const [buffers] = useState(() => ({
+    t: new RingBuffer<number>(PLOT_CAPACITY),
     R: new RingBuffer<number>(PLOT_CAPACITY),
     T: new RingBuffer<number>(PLOT_CAPACITY),
     mid: new RingBuffer<number>(PLOT_CAPACITY),
@@ -138,6 +139,7 @@ export function QuantumTunnelingLab({ meta }: { meta: SimulationEntry }) {
     const lab = labRef.current;
     const p = paramsRef.current;
     const tm = snapshot(lab, 0);
+    buffers.t.push(tm.t);
     buffers.R.push(tm.R);
     buffers.T.push(tm.T);
     buffers.mid.push(tm.middle);
@@ -347,6 +349,7 @@ export function QuantumTunnelingLab({ meta }: { meta: SimulationEntry }) {
         yUnit="nm"
         height={150}
         version={tm.version}
+        x={{ label: 'Time', unit: 'fs', values: buffers.t.toArray() }}
         series={[
           { label: 'measured', color: QCOLORS.density, values: buffers.sigma.toArray() },
           { label: 'theory', color: '#e2e8f0', values: buffers.sigmaTh.toArray(), dashed: true },
@@ -357,6 +360,7 @@ export function QuantumTunnelingLab({ meta }: { meta: SimulationEntry }) {
         yUnit="nm"
         height={150}
         version={tm.version}
+        x={{ label: 'Time', unit: 'fs', values: buffers.t.toArray() }}
         series={[
           { label: 'measured', color: QCOLORS.real, values: buffers.x.toArray() },
           { label: 'x₀ + v t', color: '#e2e8f0', values: buffers.xTh.toArray(), dashed: true },
@@ -372,6 +376,7 @@ export function QuantumTunnelingLab({ meta }: { meta: SimulationEntry }) {
         minY={0}
         maxY={1.05}
         version={tm.version}
+        x={{ label: 'Time', unit: 'fs', values: buffers.t.toArray() }}
         series={[
           { label: 'R', color: QCOLORS.reflected, values: buffers.R.toArray() },
           { label: 'T', color: QCOLORS.transmitted, values: buffers.T.toArray() },
