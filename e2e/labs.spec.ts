@@ -267,7 +267,9 @@ async function downloadChartCsv(page: Page, title: string) {
   const text = await readFile(await download.path(), 'utf8');
   expect(text.startsWith('\uFEFF'), 'UTF-8 byte-order mark for Excel').toBe(true);
   const rows = text.slice(1).trimEnd().split('\r\n').map((line) => line.split(','));
-  return { name: download.suggestedFilename(), header: rows[0], data: rows.slice(1).map((r) => r.map(Number)) };
+  // An empty cell is missing data, not 0
+  const cell = (c: string) => (c === '' ? NaN : Number(c));
+  return { name: download.suggestedFilename(), header: rows[0], data: rows.slice(1).map((r) => r.map(cell)) };
 }
 
 test('a live plot exports its samples against simulated time', async ({ page }) => {
@@ -293,7 +295,10 @@ test('a static chart exports each series against its x axis', async ({ page }) =
   // Its series sit on different x grids, so each gets an x, y column pair
   expect(csv.header.slice(0, 2)).toEqual(['harmonics: frequency (Hz)', 'harmonics: relative amplitude']);
   expect(csv.data.length).toBeGreaterThan(0);
-  expect(csv.data[0].every(Number.isFinite), 'the first row is all numbers').toBe(true);
+  // One row per harmonic (the sticks' real values, not the three points that draw each stick)
+  const harmonics = csv.data.filter((r) => Number.isFinite(r[0]));
+  expect(harmonics.every(([, y]) => Number.isFinite(y) && y > 0), 'every harmonic has an amplitude').toBe(true);
+  expect(new Set(harmonics.map(([f]) => f)).size, 'each frequency once').toBe(harmonics.length);
 });
 
 for (const lab of READY) {

@@ -350,7 +350,7 @@ export function HeatConductionLab({ meta }: { meta: SimulationEntry }) {
           maxY={105}
           height={148}
           version={telemetry.plotVersion}
-          x={{ label: 'Time', unit: 'τ', values: timeBufRef.current.toArray() }}
+          x={{ label: 'Simulated time', unit: 'dimensionless', values: timeBufRef.current.toArray() }}
           series={[
             { label: 'Mean Plate Temp', color: '#f59e0b', values: meanBufRef.current.toArray() },
             {

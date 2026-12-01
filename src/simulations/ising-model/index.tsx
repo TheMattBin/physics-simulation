@@ -110,6 +110,17 @@ export function IsingModelLab({ meta }: { meta: SimulationEntry }) {
     sweepSeries: new RingBuffer<number>(PLOT_CAP),
   }));
 
+  /** Fresh spins restart the sweep count, so the time series (and its CSV) starts over too. */
+  const resetSpins = useCallback(
+    (init: Parameters<typeof resetLatticeSpins>[1]) => {
+      resetLatticeSpins(runtimeRef.current.lattice, init);
+      buffers.magSeries.clear();
+      buffers.energySeries.clear();
+      buffers.sweepSeries.clear();
+    },
+    [buffers],
+  );
+
   const resetEnsembleAndBurnIn = useCallback((nextCfg?: IsingConfig) => {
     const rt = runtimeRef.current;
     const c = nextCfg ?? cfgRef.current;
@@ -378,13 +389,10 @@ export function IsingModelLab({ meta }: { meta: SimulationEntry }) {
             : cfg.temperature < ONSAGER_TC - 1e-6 && scenario !== 'correlations'
               ? 'all-up'
               : 'random';
-        resetLatticeSpins(rt.lattice, initState);
+        resetSpins(initState);
         rt.sweepAccumulator = 0;
         rt.hysteresisTrail = [];
         rt.hysteresisTotalPhase = 0;
-        buffers.magSeries.clear();
-        buffers.energySeries.clear();
-        buffers.sweepSeries.clear();
         resetEnsembleAndBurnIn();
         setRunning(true);
         setTelemetryTick((n) => n + 1);
@@ -605,7 +613,7 @@ export function IsingModelLab({ meta }: { meta: SimulationEntry }) {
                     };
                     setCfg(next);
                     cfgRef.current = next;
-                    resetLatticeSpins(rt.lattice, 'random');
+                    resetSpins('random');
                     resetEnsembleAndBurnIn(next);
                   }}
                   className={pillBtn(cfg.coupling === -1)}
@@ -772,7 +780,7 @@ export function IsingModelLab({ meta }: { meta: SimulationEntry }) {
                 <button
                   type="button"
                   onClick={() => {
-                    resetLatticeSpins(rt.lattice, 'random');
+                    resetSpins('random');
                     const next: IsingConfig = {
                       temperature: 1.35,
                       externalField: 0,
@@ -791,7 +799,7 @@ export function IsingModelLab({ meta }: { meta: SimulationEntry }) {
                 <button
                   type="button"
                   onClick={() => {
-                    resetLatticeSpins(rt.lattice, 'random');
+                    resetSpins('random');
                     const next: IsingConfig = {
                       temperature: ONSAGER_TC,
                       externalField: 0,
